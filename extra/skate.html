@@ -1,0 +1,212 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>滑板公园 3D · 小游戏合集</title><style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#0a0d13;color:#e8f0ff;font-family:"Microsoft YaHei",system-ui,sans-serif;user-select:none}
+canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;font-size:12.5px}
+#sc{position:absolute;left:18px;top:16px;background:rgba(8,12,18,.72);border:1px solid #263242;border-radius:10px;padding:9px 16px}
+#sc b{color:#7ef0e4;font-size:20px}
+#tip{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);color:#7b8ea6;letter-spacing:1px;text-align:center;line-height:1.9}
+#pop{position:absolute;left:50%;top:26%;transform:translateX(-50%);font-size:26px;font-weight:900;color:#ffd479;opacity:0;transition:opacity .3s}
+#pop.on{opacity:1}
+#menu{position:fixed;inset:0;background:rgba(5,8,12,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:9}
+#menu h1{font-size:24px;letter-spacing:5px;color:#9de8ff}
+#menu p{font-size:12.5px;color:#7b8ea6;line-height:2;text-align:center}
+.btn{font-family:inherit;font-size:14px;padding:11px 30px;border-radius:10px;border:1px solid #33506b;background:#16232f;color:#9de8ff;cursor:pointer;letter-spacing:2px}
+.btn:hover{background:#1f3346;color:#fff}
+</style></head><body>
+<div id="hud"><div id="sc">分数 <b id="s">0</b> · 时间 <b id="t">60</b>s</div><div id="pop"></div>
+<div id="tip">W 加速 · A/D 转弯 · 空格 起跳 · 空中 A/D 转身加分 · 落地要正</div></div>
+<div id="menu"><h1>滑 板 公 园</h1><p>冲上斜坡飞起来，空中转体加分<br>落地角度太歪会摔，摔了扣分</p>
+<button class="btn" onclick="startGame()">开始</button></div>
+<script src="../mine-3d/lib/three.min.js"></script>
+<script>
+var scene,camera,renderer,clock=new THREE.Clock();
+var board,rider,ramps=[],score=0,timeLeft=60,started=false,over=false;
+var P={x:0,z:6,y:0,vy:0,v:3,dir:0,air:false,spin:0,spinV:0,crashed:0,boardYaw:0};
+document.addEventListener('keydown',function(e){keys[e.key.toLowerCase()]=true;if(e.key===' ')e.preventDefault()});
+document.addEventListener('keyup',function(e){keys[e.key.toLowerCase()]=false});
+var keys={};
+function mat(c,r,m){return new THREE.MeshStandardMaterial({color:c,roughness:r===undefined?.85:r,metalness:m||0})}
+function startGame(){
+  document.getElementById('menu').style.display='none';
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x0b1018);
+  scene.fog=new THREE.Fog(0x0b1018,45,150);
+  camera=new THREE.PerspectiveCamera(64,innerWidth/innerHeight,0.05,400);
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(innerWidth,innerHeight);
+  document.body.appendChild(renderer.domElement);
+  scene.add(new THREE.HemisphereLight(0x99ccff,0x101010,1.25));
+  var sun=new THREE.DirectionalLight(0xfff0e0,1.2);sun.position.set(14,26,10);scene.add(sun);
+  // 地面
+  var ground=new THREE.Mesh(new THREE.PlaneGeometry(220,220),mat(0x1b222b,0.98));
+  ground.rotation.x=-Math.PI/2;scene.add(ground);
+  var grid=new THREE.GridHelper(220,110,0x2a3a4a,0x1f2a36);grid.position.y=0.01;scene.add(grid);
+  // 斜坡与台子
+  function ramp(x,z,w,h,l,rot,color){
+    var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,l),mat(color||0x2d3a48,0.9,0.1));
+    m.position.set(x,h/2,z);
+    m.rotation.x=rot||0;
+    scene.add(m);ramps.push(m);
+  }
+  ramp(-9,-6,5,0.5,9,-0.28,0x33465a);
+  ramp(9,-6,5,0.5,9,-0.28,0x33465a);
+  ramp(0,-16,7,0.6,10,-0.34,0x2a3f52);
+  ramp(-16,4,4,0.6,7,-0.24,0x3a3040);
+  ramp(16,4,4,0.6,7,-0.24,0x3a3040);
+  // 台边
+  var box=new THREE.Mesh(new THREE.BoxGeometry(3,0.9,3),mat(0x394b5e,0.9,0.2));
+  box.position.set(0,0.45,-3);scene.add(box);ramps.push(box);
+  // 栏杆
+  for(var i=0;i<6;i++){
+    var rail=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,6,8),mat(0xc9d4e0,0.4,0.8));
+    rail.rotation.z=Math.PI/2;rail.position.set(0,0.9,-8-i*7);scene.add(rail);
+  }
+  // 板 + 人
+  board=new THREE.Group();
+  var deck=new THREE.Mesh(new THREE.BoxGeometry(0.30,0.05,0.86),mat(0x2a2f38,0.8));
+  deck.position.y=0.09;board.add(deck);
+  var grip=new THREE.Mesh(new THREE.BoxGeometry(0.28,0.012,0.82),mat(0x121418,1));grip.position.y=0.118;board.add(grip);
+  [-0.32,0.32].forEach(function(z){
+    var truck=new THREE.Mesh(new THREE.BoxGeometry(0.20,0.04,0.08),mat(0xbfc9d4,0.35,0.85));
+    truck.position.set(0,0.055,z);board.add(truck);
+    for(var s=-1;s<=1;s+=2){
+      var wh=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.045,0.04,12),mat(0xffd479,0.5,0.2));
+      wh.rotation.z=Math.PI/2;wh.position.set(s*0.10,0.035,z);board.add(wh);
+    }
+  });
+  scene.add(board);
+  rider=new THREE.Group();
+  var torso=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.17,0.46,10),mat(0x2f4a63,0.9));
+  torso.position.y=0.72;torso.rotation.x=0.16;rider.add(torso);
+  var head=new THREE.Mesh(new THREE.SphereGeometry(0.11,12,10),mat(0xd8a97e,0.85));
+  head.position.set(0,1.0,0.05);rider.add(head);
+  var cap=new THREE.Mesh(new THREE.SphereGeometry(0.115,12,8,0,6.3,0,1.4),mat(0xd0553a,0.8));
+  cap.position.set(0,1.02,0.05);rider.add(cap);
+  var legL=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.045,0.42,8),mat(0x24303c,0.9));
+  legL.position.set(-0.09,0.34,0);legL.rotation.x=0.2;rider.add(legL);
+  var legR=legL.clone();legR.position.x=0.09;rider.add(legR);
+  board.add(rider);
+  window.addEventListener('resize',function(){
+    camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);
+  });
+  started=true;clock.start();
+  tick();
+  setInterval(function(){
+    if(!started||over)return;
+    timeLeft--;
+    document.getElementById('t').textContent=timeLeft;
+    if(timeLeft<=0){
+      over=true;
+      document.getElementById('pop').textContent='时间到 · '+score+' 分';
+      document.getElementById('pop').classList.add('on');
+      document.getElementById('pop').style.opacity=1;
+      setTimeout(function(){location.reload()},2600);
+    }
+  },1000);
+}
+function popup(txt){
+  var p=document.getElementById('pop');
+  p.textContent=txt;p.classList.add('on');
+  clearTimeout(p._h);p._h=setTimeout(function(){p.classList.remove('on')},900);
+}
+function surfaceHeight(x,z){
+  var h=0;
+  for(var i=0;i<ramps.length;i++){
+    var m=ramps[i];
+    var hw=m.geometry.parameters.width/2,hl=m.geometry.parameters.depth/2;
+    var dx=Math.abs(x-m.position.x),dz=Math.abs(z-m.position.z);
+    if(dx<hw&&dz<hl){
+      var localZ=(z-m.position.z)/hl; // -1..1
+      // 斜坡：-z 方向高
+      var top=m.position.y;
+      if(m.rotation.x!==0){
+        var lift=Math.tan(-m.rotation.x)*(-(localZ))*hl;
+        h=Math.max(h,top+m.geometry.parameters.height/2+lift);
+      }else{
+        h=Math.max(h,top+m.geometry.parameters.height/2);
+      }
+    }
+  }
+  return h;
+}
+function tick(){
+  requestAnimationFrame(tick);
+  var dt=Math.min(0.05,clock.getDelta());
+  if(!started||over)return;
+  // 转向 & 速度
+  if(!P.air){
+    if(keys['w'])P.v+=6*dt;
+    if(keys['s'])P.v-=7*dt;
+    P.v-=0.35*dt;
+    P.v=Math.max(0,Math.min(16,P.v));
+    if(keys['a'])P.dir+=dt*1.7*Math.min(1,P.v/4+0.35);
+    if(keys['d'])P.dir-=dt*1.7*Math.min(1,P.v/4+0.35);
+  }else{
+    if(keys['a'])P.spinV+=dt*7;
+    if(keys['d'])P.spinV-=dt*7;
+    P.spinV*=0.995;
+  }
+  P.x+=Math.sin(P.dir)*P.v*dt;
+  P.z+=-Math.cos(P.dir)*P.v*dt;
+  if(Math.abs(P.x)>50)P.x=Math.sign(P.x)*50;
+  if(P.z>30)P.z=30;
+  if(P.z<-70)P.z=-70;
+  var gh=surfaceHeight(P.x,P.z);
+  if(!P.air){
+    // 落地/贴地
+    if(gh>=P.y-0.02){
+      P.y=gh;
+      // 起跳
+      if(keys[' ']&&!P.jl){P.air=true;P.vy=5.2+Math.min(2.4,P.v*0.16);P.jl=true;P.spin=0;P.spinV=0}
+      P.spin=0;
+    }else{
+      P.y+= (gh-P.y)*Math.min(1,dt*10);
+    }
+    if(!keys[' '])P.jl=false;
+    // 从高处掉下去 → 腾空
+    if(P.y>gh+0.25){P.air=true;P.vy=0}
+  }else{
+    P.vy-=17*dt;
+    P.y+=P.vy*dt;
+    P.spin+=P.spinV*dt;
+    if(P.y<=gh){
+      var landed=Math.abs(P.vy);
+      var off=Math.abs(((P.spin*180/Math.PI)%360+540)%360-180);
+      P.y=gh;P.air=false;P.vy=0;
+      if(off<55){
+        var trick=Math.round(Math.abs(P.spin*180/Math.PI));
+        if(trick>30){
+          var pts=Math.round(trick/30)*40+Math.round(landed*6);
+          score+=pts;popup('旋转 '+trick+'° +'+pts);
+          document.getElementById('s').textContent=score;
+        }else if(landed>2.4){
+          var pts2=Math.round(landed*8);score+=pts2;popup('滞空 +'+pts2);
+          document.getElementById('s').textContent=score;
+        }
+      }else{
+        popup('落地歪了 · 摔');score=Math.max(0,score-30);
+        document.getElementById('s').textContent=score;
+        P.v*=0.2;P.dir+=0.5;
+      }
+      P.spin=0;P.spinV=0;
+    }
+  }
+  board.position.set(P.x,P.y,P.z);
+  board.rotation.y=P.dir;
+  board.rotation.z=P.air?P.spin*0.4:Math.sin(P.v*0.4)*0.01;
+  board.rotation.x=P.air?-P.spin*0.3:0;
+  rider.rotation.y=-P.dir*0.2;
+  // 相机
+  var camPos=new THREE.Vector3(
+    P.x-Math.sin(P.dir)*5.4,
+    P.y+2.9,
+    P.z+Math.cos(P.dir)*5.4
+  );
+  camera.position.lerp(camPos,Math.min(1,dt*4.5));
+  camera.lookAt(P.x,P.y+0.9,P.z);
+  renderer.render(scene,camera);
+}
+</script></body></html>

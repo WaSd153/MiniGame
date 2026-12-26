@@ -1,0 +1,1479 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>13楼 · 找到异常才能上楼</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;color:#e8ece6;user-select:none;
+  font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+.hidden{display:none!important}
+
+#vig{position:fixed;inset:0;pointer-events:none;z-index:3;
+  background:radial-gradient(ellipse at 50% 50%,transparent 48%,rgba(0,0,0,.42) 88%,rgba(0,0,0,.7) 100%)}
+
+#hud{position:fixed;left:18px;top:14px;pointer-events:none;z-index:5;text-shadow:0 2px 10px #000}
+#fl{font-size:48px;font-weight:900;line-height:1;letter-spacing:2px;color:#eaf3ea}
+#fl small{font-size:13px;font-weight:600;color:#9fb3a3;letter-spacing:1px;margin-left:7px}
+#hudsub{margin-top:6px;font-size:12px;color:#93a89a;letter-spacing:2px}
+#dots{display:flex;gap:4px;margin-top:9px}
+#dots i{display:block;width:14px;height:5px;border-radius:2px;background:rgba(255,255,255,.15)}
+#dots i.on{background:#69d998;box-shadow:0 0 8px rgba(105,217,152,.65)}
+#dots i.cur{background:#f4fff6}
+#topright{position:fixed;right:16px;top:16px;font-size:12px;color:#8ba091;text-align:right;z-index:5;
+  text-shadow:0 1px 5px #000;line-height:1.8}
+#topright b{color:#cfe4d4;font-weight:700}
+
+#cross{position:fixed;left:50%;top:50%;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%;
+  background:rgba(255,255,255,.5);box-shadow:0 0 5px #000;z-index:4;pointer-events:none}
+#sub{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);max-width:min(90vw,660px);
+  padding:9px 20px;background:rgba(0,0,0,.62);border-left:3px solid #69d998;
+  font-size:16px;line-height:1.7;letter-spacing:1px;text-align:center;opacity:0;transition:opacity .35s;
+  pointer-events:none;z-index:6;white-space:pre-line}
+#sub.show{opacity:1}
+#prompt{position:fixed;left:50%;bottom:46px;transform:translateX(-50%);font-size:13px;color:#d3e4d7;
+  background:rgba(0,0,0,.5);padding:6px 15px;border-radius:20px;opacity:0;transition:opacity .25s;
+  pointer-events:none;z-index:6;white-space:nowrap;letter-spacing:1px}
+#prompt.show{opacity:1}
+#fade{position:fixed;inset:0;background:#000;opacity:0;transition:opacity .55s;pointer-events:none;z-index:8}
+#fade.on{opacity:1;transition:opacity .22s}
+#flash{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:7}
+#flash.ok{background:radial-gradient(circle,rgba(150,255,190,.25),transparent 70%)}
+#flash.bad{background:radial-gradient(circle,rgba(255,30,30,.5),rgba(0,0,0,.88) 82%)}
+#flash.go{animation:fl .95s ease-out}
+@keyframes fl{0%{opacity:0}10%{opacity:1}100%{opacity:0}}
+
+/* 开始 / 结局 面板 */
+.overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:18px;
+  background:radial-gradient(60% 60% at 50% 40%,rgba(16,24,20,.88),rgba(0,0,0,.97))}
+.panel{width:min(600px,100%);max-height:100%;overflow:auto;background:rgba(10,14,12,.92);
+  border:1px solid rgba(130,220,170,.22);border-radius:14px;padding:28px 26px 24px;box-shadow:0 30px 90px #000}
+.ttl{font-size:62px;font-weight:900;letter-spacing:8px;text-align:center;line-height:1.05;
+  color:#dff5e6;text-shadow:0 0 28px rgba(105,217,152,.35),0 0 4px rgba(180,255,210,.5)}
+.ttl small{display:block;font-size:13px;font-weight:600;letter-spacing:5px;color:#7fae91;margin-top:10px;text-shadow:none}
+.rule{margin-top:20px;font-size:13.5px;line-height:1.95;color:#b7c9bc}
+.rule b{color:#e9f6ec}
+.rule .k{display:inline-block;padding:0 6px;margin:0 1px;border-radius:4px;background:rgba(105,217,152,.14);
+  border:1px solid rgba(105,217,152,.3);color:#9fe8b8;font-size:12px}
+.rule ol{padding-left:20px}
+.rule li{margin:4px 0}
+.btn{display:block;width:100%;margin-top:22px;padding:14px 10px;border:0;border-radius:10px;cursor:pointer;
+  font-size:17px;font-weight:800;letter-spacing:4px;color:#06130b;
+  background:linear-gradient(180deg,#96efb6,#4fcb86);box-shadow:0 10px 26px rgba(60,200,120,.25)}
+.btn:hover{filter:brightness(1.08)}
+.btn[disabled]{filter:grayscale(.8) brightness(.7);cursor:wait}
+.foot{margin-top:14px;text-align:center;font-size:11.5px;color:#5f7d6b;letter-spacing:1px}
+#loadbar{height:4px;border-radius:2px;background:rgba(255,255,255,.08);margin-top:14px;overflow:hidden}
+#loadbar i{display:block;height:100%;width:0;background:#69d998;transition:width .25s}
+
+/* 触屏摇杆 */
+#joy{position:fixed;left:26px;bottom:30px;width:118px;height:118px;border-radius:50%;z-index:9;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);display:none;touch-action:none}
+#joy i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;
+  background:rgba(255,255,255,.25);border:1px solid rgba(255,255,255,.45)}
+#touchTip{position:fixed;left:0;right:0;bottom:5px;text-align:center;font-size:11px;color:#6c8574;z-index:9;display:none}
+#deskTip{position:fixed;left:0;right:0;bottom:5px;text-align:center;font-size:11px;color:#6c8574;z-index:9;display:none;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="vig"></div>
+<div id="hud" class="hidden">
+  <div id="fl">0F<small>/ 13F</small></div>
+  <div id="hudsub">0 层 · 楼梯入口</div>
+  <div id="dots"></div>
+</div>
+<div id="topright" class="hidden"></div>
+<div id="cross" class="hidden"></div>
+<div id="sub"></div>
+<div id="prompt"></div>
+<div id="flash"></div>
+<div id="fade"></div>
+<div id="joy"><i></i></div>
+<div id="touchTip">左半屏拖 = 走路 · 右半屏拖 = 转头</div>
+<div id="deskTip">WASD / 方向键 走动 · 点击画面锁定鼠标转头 · Esc 解锁</div>
+
+<!-- 开始面板 -->
+<div id="menu" class="overlay">
+  <div class="panel">
+    <div class="ttl">13 楼<small>F L O O R &nbsp; T H I R T E E N</small></div>
+    <div class="rule">
+      <ol>
+        <li>你站在 <b>0 层</b> 的走廊里。墙上的公告写着：电梯坏了，只能走楼梯。</li>
+        <li>走廊一侧有 <b>8 扇房门</b>，走到尽头是 <b>上楼的楼梯</b>，入口那头是 <b>你来的那道门</b>。</li>
+        <li>从 <b>1 层</b> 开始，每一层走廊都可能是“正常”的，也可能藏着 <b>一处异常</b>（多出来的东西、少了的东西、变了样子的东西……）。</li>
+        <li><b>没有异常 → 一直往前走</b>，上尽头的楼梯，上一层。</li>
+        <li><b>有异常 → 转身往回走</b>，从入口那道门原路退回去，同样算上一层。</li>
+        <li>判断对了上 <b>1 层</b>；判断错了，会被送回 <b>0 层</b> 重新爬。走到 <b>13 楼</b> 就结束。</li>
+      </ol>
+      <div style="margin-top:10px;color:#93a89a;font-size:12.5px">
+        <span class="k">W A S D</span> / <span class="k">方向键</span> 走动 &nbsp;·&nbsp; <span class="k">鼠标</span> 转头（点画面锁定，Esc 解锁）
+      </div>
+    </div>
+    <button id="btnStart" class="btn" disabled>资源加载中…</button>
+    <div id="loadbar"><i></i></div>
+    <div class="foot">4K 贴图与模型来自 Poly Haven / ambientCG（CC0）</div>
+  </div>
+</div>
+
+<!-- 结局面板 -->
+<div id="end" class="overlay hidden">
+  <div class="panel">
+    <div class="ttl" style="font-size:52px">13 楼<small>你到了</small></div>
+    <div class="rule" style="text-align:center;font-size:15px;line-height:2.1">
+      楼梯尽头，13 楼的走廊灯还亮着。<br>
+      公告栏上的字褪了色，<b>电梯还是坏的</b>。<br>
+      <span id="endStat" style="display:block;margin-top:14px;color:#8fb89c;font-size:13px"></span>
+    </div>
+    <button id="btnAgain" class="btn">再走一次</button>
+  </div>
+</div>
+
+<script src="../mine-3d/lib/three.min.js"></script>
+<script src="../mine-3d/lib/GLTFLoader.js"></script>
+<script src="assets13/f13-tex.js"></script>
+<script src="assets13/f13-models-1.js"></script>
+<script src="assets13/f13-models-2.js"></script>
+<script src="assets13/f13-models-3.js"></script>
+<script src="assets13/f13-models-4.js"></script>
+<script src="assets13/f13-models-5.js"></script>
+<script>
+(function(){
+'use strict';
+
+/* ======================================================================
+   13楼 —— 找异常上楼（Exit-8 玩法）
+   - 0 层：公告牌“因为目前电梯损坏目前只能先走楼梯请谅解”，一侧 8 间房，尽头楼梯上 1 层
+   - 1 层起：无异常往前走 / 有异常往回走；判断对上一层，错回 0 层；到 13 层结束
+   ====================================================================== */
+var TARGET = 13;
+var HW = 1.35, CH = 2.8, LEN = 36, NEARZ = 1.2;      // 走廊半宽 / 层高 / 走廊长 / 入口墙 z
+var DOOR_W = 0.96, DOOR_H = 2.05;
+var DOORS_Z = [];
+for (var di = 0; di < 8; di++) DOORS_Z.push(-3.4 - di * 4.0);   // 8 间房
+var EYE = 1.62;
+var STAIR_D = 0.28, STAIR_R = 0.175, STAIR_N = 14;   // 台阶：深 / 高 / 级数
+var STAIR_Z0 = -LEN - 0.05;                          // 第一级台阶起点
+var STAIR_TOP = STAIR_Z0 - STAIR_N * STAIR_D;        // 顶端平台起点
+var STAIR_H = STAIR_N * STAIR_R;
+
+/* ---------------- 渲染基础 ---------------- */
+var canvas = document.getElementById('c');
+var renderer = new THREE.WebGLRenderer({canvas: canvas, antialias: true, powerPreference: 'high-performance'});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+var scene = new THREE.Scene();
+scene.background = new THREE.Color(0x040605);
+scene.fog = new THREE.FogExp2(0x050806, 0.02);
+
+var camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.04, 90);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
+
+/* 只有“主输入是触摸（手机/平板）”才启用摇杆和触屏提示；电脑一律键鼠 + 指针锁定转头 */
+var IS_TOUCH = (('ontouchstart' in window) || navigator.maxTouchPoints > 0) &&
+  !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+function refreshInputMode(){
+  var touch = IS_TOUCH;
+  document.getElementById('joy').style.display = touch ? 'block' : 'none';
+  document.getElementById('touchTip').style.display = touch ? 'block' : 'none';
+  var dm = document.getElementById('deskTip');
+  if (dm) dm.style.display = touch ? 'none' : 'block';
+}
+var maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+/* ---------------- 贴图 / 材质 ---------------- */
+var IMG = window.F13_TEX || {};
+var MDL = window.F13_MODELS || {};
+var T = {}, M = {}, PROTO = {}, protoGeo = new Set();
+var texLoader = new THREE.TextureLoader();
+
+function loadTex(uri, srgb){
+  if (!uri) return null;
+  var t = texLoader.load(uri);
+  if (srgb) t.encoding = THREE.sRGBEncoding;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = Math.min(8, maxAniso);
+  return t;
+}
+function pbr(key, o){
+  o = o || {};
+  var t = T[key] || {};
+  var m = new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 1.0, metalness: 0.0});
+  if (t.c) m.map = t.c;
+  if (t.n) { m.normalMap = t.n; var ns = o.ns == null ? 1.0 : o.ns; m.normalScale = new THREE.Vector2(ns, ns); }
+  if (t.a) { m.roughnessMap = t.a; m.metalnessMap = t.a; }
+  if (o.color != null) m.color.setHex(o.color);
+  if (o.roughness != null) m.roughness = o.roughness;
+  if (o.metalness != null) m.metalness = o.metalness;
+  return m;
+}
+function initMaterials(){
+  ['wall', 'floor', 'ceil', 'concrete', 'wood', 'door'].forEach(function(k){
+    var e = IMG[k]; if (!e) return;
+    T[k] = {c: loadTex(e.c, true), n: loadTex(e.n, false), a: loadTex(e.a, false), alpha: e.transparent};
+  });
+  M.wall      = pbr('wall',     {color: 0xd2cdb9, ns: 0.9});
+  M.wallLow   = pbr('wall',     {color: 0x6e8e7b, ns: 0.9});
+  M.floor     = pbr('floor',    {color: 0xb9b5a9, ns: 1.1});
+  M.ceil      = pbr('ceil',     {color: 0xc6c6b8, ns: 1.0});
+  M.conc      = pbr('concrete', {color: 0xa6a69d, ns: 1.0});
+  M.concDark  = pbr('concrete', {color: 0x77786f, ns: 1.0});
+  M.wood      = pbr('wood',     {color: 0xb08a5c, ns: 0.8});
+  M.woodDark  = pbr('wood',     {color: 0x523c29, ns: 0.8});
+  M.doorWood  = pbr('wood',     {color: 0x7a4634, ns: 0.9});
+  M.rust      = new THREE.MeshStandardMaterial({color: 0x5c4a3c, roughness: 0.8, metalness: 0.3});
+  M.metal     = new THREE.MeshStandardMaterial({color: 0x8d9496, roughness: 0.38, metalness: 0.85});
+  M.darkMetal = new THREE.MeshStandardMaterial({color: 0x2a2d2f, roughness: 0.55, metalness: 0.7});
+  M.black     = new THREE.MeshBasicMaterial({color: 0x000000});
+  M.tubeWarm  = new THREE.MeshBasicMaterial({color: 0xfff1d2});
+  M.tubeRed   = new THREE.MeshBasicMaterial({color: 0xff3b2e});
+  M.tubeOff   = new THREE.MeshBasicMaterial({color: 0x2b2c28});
+  M.paper     = new THREE.MeshStandardMaterial({color: 0xd8d0b4, roughness: 0.95, metalness: 0});
+  M.winGlass  = new THREE.MeshStandardMaterial({color: 0x93a5a6, roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.16, depthWrite: false});
+  M.decalGlass = new THREE.MeshBasicMaterial({color: 0x000000, transparent: true, opacity: 0.55});
+  // 房门：ambientCG Door001 4K 贴花（旧橙红木门 + 磨砂玻璃格 + Opacity 透明边）
+  if (T.door && T.door.c){
+    M.doorDecal = new THREE.MeshStandardMaterial({
+      map: T.door.c, alphaMap: T.door.a || null, alphaTest: T.door.a ? 0.35 : 0,
+      normalMap: T.door.n || null, roughness: 0.76, metalness: 0.02, color: 0xf2e6da
+    });
+    if (T.door.n) M.doorDecal.normalScale.set(1.1, 1.1);
+  }
+}
+
+/* ---------------- 小块几何工具 ---------------- */
+function uvScale(g, sx, sy){
+  var uv = g.attributes.uv;
+  for (var i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * sx, uv.getY(i) * sy);
+  return g;
+}
+function quad(w, h, mat, sx, sy){
+  var g = new THREE.PlaneGeometry(w, h);
+  if (sx != null) uvScale(g, sx, sy);
+  return new THREE.Mesh(g, mat);
+}
+function box(w, h, d, mat){ return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); }
+function ownMat(mat){ mat.userData.own = true; return mat; }
+
+/* ---------------- 画布贴图 ---------------- */
+function makeCanvas(w, h, draw){
+  var c = document.createElement('canvas'); c.width = w; c.height = h;
+  var g = c.getContext('2d'); draw(g, w, h);
+  var t = new THREE.CanvasTexture(c);
+  t.encoding = THREE.sRGBEncoding; t.anisotropy = Math.min(8, maxAniso);
+  return t;
+}
+var plateCache = {};
+function plateTex(text){
+  if (plateCache[text]) return plateCache[text];
+  var t = makeCanvas(256, 128, function(g, w, h){
+    g.fillStyle = '#16253c'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(225,225,210,.8)'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
+    g.fillStyle = '#e9e5d4';
+    g.font = 'bold ' + (text.length >= 4 ? 64 : 82) + 'px "Arial Black","Microsoft YaHei",sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, w / 2, h / 2 + 4);
+  });
+  plateCache[text] = t;
+  return t;
+}
+function roomNo(floor, i){
+  var n = floor * 100 + i + 1;
+  return String(n).padStart(3, '0');
+}
+/* 公告牌：0 层和每一层的默认公告 */
+function drawNotice(g, w, h, alt){
+  // 泛黄纸张 + 污渍
+  g.fillStyle = '#e7dfc4'; g.fillRect(0, 0, w, h);
+  var grd = g.createLinearGradient(0, 0, 0, h);
+  grd.addColorStop(0, 'rgba(255,250,225,.35)'); grd.addColorStop(.6, 'rgba(190,170,120,.10)'); grd.addColorStop(1, 'rgba(110,90,50,.28)');
+  g.fillStyle = grd; g.fillRect(0, 0, w, h);
+  for (var i = 0; i < 26; i++){
+    var rx = (Math.sin(i * 12.9898) * 43758.5453) % 1, ry = (Math.sin(i * 78.233) * 12543.123) % 1;
+    rx = Math.abs(rx); ry = Math.abs(ry);
+    var r = 30 + (i * 37 % 90);
+    var rg = g.createRadialGradient(rx * w, ry * h, 0, rx * w, ry * h, r);
+    rg.addColorStop(0, 'rgba(120,96,55,.10)'); rg.addColorStop(1, 'rgba(120,96,55,0)');
+    g.fillStyle = rg; g.fillRect(rx * w - r, ry * h - r, r * 2, r * 2);
+  }
+  // 边框
+  g.strokeStyle = 'rgba(70,55,40,.75)'; g.lineWidth = 10; g.strokeRect(26, 26, w - 52, h - 52);
+  g.lineWidth = 3; g.strokeRect(44, 44, w - 88, h - 88);
+  // 标题
+  g.fillStyle = alt ? '#5a1613' : '#1d1a16';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '900 118px "SimSun","Songti SC","STSong",serif';
+  g.fillText('通  知', w / 2, 178);
+  g.fillRect(w / 2 - 180, 252, 360, 6);
+  // 正文：false=默认；true=电梯已恢复；“elevator”=楼梯损坏只能坐电梯
+  var lines = (alt === 'elevator')
+    ? ['各位住户：', '　　目前因为楼梯损坏', '目前只能先坐电梯', '请谅解。']
+    : alt
+    ? ['各位住户：', '　　电梯已恢复正常，', '请乘坐电梯，', '不要走楼梯。']
+    : ['各位住户：', '　　因为目前电梯损坏', '目前只能先走楼梯', '请谅解。'];
+  g.textAlign = 'left';
+  g.font = 'bold 84px "Microsoft YaHei","SimHei","PingFang SC",sans-serif';
+  g.fillStyle = alt ? '#4d1512' : '#211e19';
+  for (var k = 0; k < lines.length; k++) g.fillText(lines[k], 92, 392 + k * 148);
+  // 落款 + 红章
+  g.textAlign = 'right';
+  g.font = 'bold 62px "Microsoft YaHei","SimHei",sans-serif';
+  g.fillStyle = alt ? '#4d1512' : '#2a261f';
+  g.fillText('物业管理处', w - 92, h - 250);
+  g.fillText('20XX 年 11 月', w - 92, h - 160);
+  g.save();
+  g.translate(w - 300, h - 200); g.rotate(-0.18);
+  g.strokeStyle = 'rgba(190,30,24,.82)'; g.lineWidth = 12;
+  g.beginPath(); g.arc(0, 0, 128, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = 'rgba(190,30,24,.82)';
+  g.textAlign = 'center'; g.font = '900 70px "SimSun","Songti SC",serif';
+  g.fillText('物业', 0, -4); g.font = 'bold 30px sans-serif'; g.fillText('专用章', 0, 56);
+  g.restore();
+}
+function noticeTex(alt){
+  return makeCanvas(1024, 1280, function(g, w, h){ drawNotice(g, w, h, alt); });
+}
+/* 尽头门洞上方指示牌 */
+function signTex(text, bg, fg){
+  return makeCanvas(512, 160, function(g, w, h){
+    g.fillStyle = bg || '#16351f'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = fg || '#d9f0dc'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
+    g.fillStyle = fg || '#d9f0dc'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = 'bold 86px "Microsoft YaHei","SimHei",sans-serif';
+    g.fillText(text, w / 2, h / 2 + 4);
+  });
+}
+/* 血手印贴花（透明） */
+var decalCache = {};
+function handTex(){
+  if (decalCache.hand) return decalCache.hand;
+  decalCache.hand = makeCanvas(512, 512, function(g){
+    g.clearRect(0, 0, 512, 512);
+    function palm(x, y, s, rot, a){
+      g.save(); g.translate(x, y); g.rotate(rot); g.scale(s, s);
+      g.fillStyle = 'rgba(78,10,10,' + a + ')';
+      g.beginPath(); g.ellipse(0, 40, 72, 86, 0, 0, Math.PI * 2); g.fill();
+      var fs = [[-62, -30, -0.35, 58], [-22, -78, -0.12, 74], [20, -82, 0.08, 78], [58, -52, 0.28, 66], [88, 22, 0.95, 56]];
+      fs.forEach(function(f){
+        g.save(); g.translate(f[0], f[1]); g.rotate(f[2]);
+        g.beginPath(); g.ellipse(0, 0, 17, f[3] * 0.62, 0, 0, Math.PI * 2); g.fill();
+        g.restore();
+      });
+      // 往下拖的血痕
+      for (var i = 0; i < 5; i++){
+        var dx = -70 + i * 34 + Math.sin(i * 3.1) * 8;
+        g.fillStyle = 'rgba(70,8,8,' + (0.26 + (i % 3) * 0.06) + ')';
+        g.fillRect(dx, 100, 9 + (i % 3) * 4, 150 + (i * 53 % 120));
+      }
+      g.restore();
+    }
+    palm(150, 170, 0.95, -0.18, 0.86);
+    palm(350, 300, 0.82, 0.22, 0.78);
+    palm(170, 360, 0.70, 0.05, 0.62);
+  });
+  return decalCache.hand;
+}
+/* 暗影人影 */
+function figureTex(){
+  if (decalCache.fig) return decalCache.fig;
+  decalCache.fig = makeCanvas(512, 1024, function(g){
+    g.clearRect(0, 0, 512, 1024);
+    g.filter = 'blur(10px)';
+    g.fillStyle = 'rgba(0,0,0,.96)';
+    g.beginPath(); g.ellipse(256, 148, 78, 96, 0, 0, Math.PI * 2); g.fill();            // 头
+    g.beginPath(); g.moveTo(256, 200); g.lineTo(150, 300); g.lineTo(110, 640); g.lineTo(170, 650);
+    g.lineTo(196, 420); g.lineTo(186, 640); g.lineTo(150, 1000); g.lineTo(240, 1000); g.lineTo(256, 660);
+    g.lineTo(272, 1000); g.lineTo(362, 1000); g.lineTo(326, 640); g.lineTo(316, 420); g.lineTo(342, 650);
+    g.lineTo(402, 640); g.lineTo(362, 300); g.closePath(); g.fill();
+    g.filter = 'blur(22px)';
+    g.fillStyle = 'rgba(0,0,0,.65)';
+    g.fillRect(70, 60, 372, 960);
+    g.filter = 'none';
+    // 两个针尖大的白眼
+    g.fillStyle = 'rgba(230,240,225,.9)';
+    g.beginPath(); g.arc(232, 146, 5, 0, 7); g.fill();
+    g.beginPath(); g.arc(280, 146, 5, 0, 7); g.fill();
+  });
+  return decalCache.fig;
+}
+/* 水渍 / 渗血 */
+function stainTex(){
+  if (decalCache.stain) return decalCache.stain;
+  decalCache.stain = makeCanvas(512, 512, function(g){
+    g.clearRect(0, 0, 512, 512);
+    for (var i = 0; i < 40; i++){
+      var a = i * 0.7, r = 20 + i * 4.5;
+      var x = 256 + Math.cos(a) * (i * 1.6), y = 256 + Math.sin(a) * (i * 1.2);
+      var rad = 150 - i * 2.6;
+      var rg = g.createRadialGradient(x, y, 0, x, y, Math.max(10, rad));
+      rg.addColorStop(0, 'rgba(58,14,10,.24)'); rg.addColorStop(1, 'rgba(58,14,10,0)');
+      g.fillStyle = rg; g.fillRect(0, 0, 512, 512);
+    }
+  });
+  return decalCache.stain;
+}
+
+/* 花屏（墙上照片异常） */
+function glitchTex(){
+  if (decalCache.glitch) return decalCache.glitch;
+  decalCache.glitch = makeCanvas(512, 512, function(g, w, h){
+    var c = g.canvas, rnd = Math.random;
+    var bars = ['#c8c8c8', '#c8c800', '#00c8c8', '#00c800', '#c800c8', '#c80000', '#0000c8', '#141414'];
+    for (var i = 0; i < bars.length; i++){ g.fillStyle = bars[i]; g.fillRect(i * w / bars.length, 0, w / bars.length + 1, h); }
+    // 彩色噪块
+    for (var k = 0; k < 520; k++){
+      g.fillStyle = 'rgba(' + ((rnd() * 256) | 0) + ',' + ((rnd() * 256) | 0) + ',' + ((rnd() * 256) | 0) + ',' + (0.3 + rnd() * 0.7).toFixed(2) + ')';
+      g.fillRect(Math.floor(rnd() * 32) * 16, Math.floor(rnd() * 32) * 16, 16, 16);
+    }
+    // 横向撕裂
+    for (var y = 0; y < h; y += 6){
+      if (rnd() < 0.34){
+        var sh = ((rnd() * 2 - 1) * 130) | 0;
+        g.drawImage(c, 0, y, w, 6, sh, y, w, 6);
+        if (sh > 0) g.drawImage(c, w - sh, y, sh, 6, 0, y, sh, 6);
+        else g.drawImage(c, 0, y, -sh, 6, w + sh, y, -sh, 6);
+      }
+    }
+    // 亮暗条 & 扫描线
+    for (var s = 0; s < 9; s++){
+      g.fillStyle = s % 2 ? 'rgba(255,255,255,.10)' : 'rgba(0,0,0,.14)';
+      g.fillRect(0, s * 58 + 12, w, 7);
+    }
+    g.fillStyle = 'rgba(0,0,0,.16)';
+    for (var sl = 0; sl < h; sl += 4) g.fillRect(0, sl, w, 1.4);
+    // 底部“无信号”
+    g.fillStyle = 'rgba(0,0,0,.78)'; g.fillRect(0, h - 66, w, 66);
+    g.fillStyle = '#e8e8e8'; g.font = 'bold 40px "Courier New",monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('NO SIGNAL', w / 2, h - 33);
+  });
+  return decalCache.glitch;
+}
+/* 窗内暗光底 */
+function windowInnerTex(){
+  if (decalCache.win) return decalCache.win;
+  decalCache.win = makeCanvas(256, 256, function(g, w, h){
+    var rg = g.createRadialGradient(w * 0.5, h * 0.62, 10, w * 0.5, h * 0.5, w * 0.72);
+    rg.addColorStop(0, '#3a4644'); rg.addColorStop(0.55, '#1b2322'); rg.addColorStop(1, '#080b0b');
+    g.fillStyle = rg; g.fillRect(0, 0, w, h);
+    // 隐约的窗帘竖纹
+    for (var i = 0; i < 14; i++){
+      g.fillStyle = 'rgba(0,0,0,' + (0.05 + (i % 3) * 0.03) + ')';
+      g.fillRect(i * w / 14, 0, w / 28, h);
+    }
+  });
+  return decalCache.win;
+}
+/* 窗里的人影（半身） */
+function bustTex(){
+  if (decalCache.bust) return decalCache.bust;
+  decalCache.bust = makeCanvas(256, 384, function(g, w, h){
+    g.clearRect(0, 0, w, h);
+    g.filter = 'blur(3px)';
+    g.fillStyle = 'rgba(0,0,0,.94)';
+    g.beginPath(); g.ellipse(128, 112, 44, 56, 0, 0, Math.PI * 2); g.fill();          // 头
+    g.fillRect(105, 150, 46, 50);                                                       // 脖子
+    g.beginPath(); g.ellipse(128, 300, 108, 112, 0, 0, Math.PI * 2); g.fill();         // 肩背
+    g.fillRect(20, 300, 216, 90);
+    // 垂到两侧的头发
+    g.beginPath(); g.ellipse(128, 132, 58, 84, 0, 0, Math.PI * 2); g.fill();
+    g.filter = 'none';
+    // 两点微光
+    g.fillStyle = 'rgba(235,240,225,.75)';
+    g.beginPath(); g.arc(114, 114, 3.4, 0, 7); g.fill();
+    g.beginPath(); g.arc(142, 114, 3.4, 0, 7); g.fill();
+  });
+  return decalCache.bust;
+}
+/* 小广告 / 标语贴纸 */
+var stickerCache = {};
+function stickerTex(kind){
+  if (stickerCache[kind]) return stickerCache[kind];
+  var spec = {
+    lock:   {bg: '#f2efe6', fg: '#b31712', t1: '开 锁', t2: '换锁芯 · 配钥匙', t3: '电话 8642 159' + kind.length},
+    drain:  {bg: '#f0d64a', fg: '#151515', t1: '疏通下水道', t2: '专业疏通管道 · 马桶', t3: '电话 8654 721' + kind.length},
+    gas:    {bg: '#f4f1ea', fg: '#13448c', t1: '修煤气灶', t2: '热水器 · 抽油烟机', t3: '电话 8621 903' + kind.length},
+    movers: {bg: '#f3f0e8', fg: '#1d1d1d', t1: '搬 家', t2: '拉货 · 清运垃圾', t3: '电话 8677 302' + kind.length},
+    sign:   {bg: '#ece7d6', fg: '#131313', t1: '楼道内', t2: '禁止停放自行车', t3: '物业管理处 宣'},
+    fu:     {bg: '#c41e16', fg: '#f4d35e', t1: '福', t2: '', t3: ''}
+  }[kind];
+  if (!spec) return null;
+  var t = makeCanvas(kind === 'fu' ? 256 : 320, kind === 'fu' ? 256 : 176, function(g, w, h){
+    if (kind === 'fu'){
+      g.clearRect(0, 0, w, h);
+      g.save(); g.translate(w / 2, h / 2); g.rotate(Math.PI / 4);
+      g.fillStyle = spec.bg; g.fillRect(-84, -84, 168, 168);
+      g.strokeStyle = spec.fg; g.lineWidth = 5; g.strokeRect(-74, -74, 148, 148);
+      g.restore();
+      g.fillStyle = spec.fg; g.font = '900 112px "SimSun","Songti SC",serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('福', w / 2, h / 2 + 6);
+    } else {
+      g.fillStyle = spec.bg; g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(0,0,0,.22)'; g.lineWidth = 3; g.strokeRect(4, 4, w - 8, h - 8);
+      g.fillStyle = spec.fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = '900 56px "Microsoft YaHei","SimHei",sans-serif'; g.fillText(spec.t1, w / 2, 48);
+      g.font = 'bold 27px "Microsoft YaHei","SimHei",sans-serif'; g.fillText(spec.t2, w / 2, 102);
+      g.font = 'bold 25px "Microsoft YaHei","SimHei",sans-serif'; g.fillText(spec.t3, w / 2, 142);
+    }
+  });
+  stickerCache[kind] = t;
+  return t;
+}
+
+/* ======================================================================
+   模型（Poly Haven gltf 4K，base64 内嵌进 f13-models.js）
+   ====================================================================== */
+var MODEL_IDS = ['lamp', 'ext', 'trash', 'wetsign', 'clock', 'plant', 'box', 'frame', 'walllamp', 'fan', 'pbox', 'ladder', 'stool', 'broom', 'payphone', 'girl'];
+function prepProto(id, sc){
+  sc.updateMatrixWorld(true);
+  var bx = new THREE.Box3().setFromObject(sc);
+  var c = new THREE.Vector3(), s = new THREE.Vector3();
+  bx.getCenter(c); bx.getSize(s);
+  sc.traverse(function(o){
+    if (o.isMesh){
+      if (o.geometry) protoGeo.add(o.geometry);
+      if (o.material){
+        if (o.material.map) o.material.map.anisotropy = Math.min(8, maxAniso);
+        o.material.envMapIntensity = 1;
+        // 玻璃：源贴图 alpha 在压成 jpg 后丢失，这里统一调成半透明薄玻璃，避免挡住钟面/画芯
+        if (o.material.name && /glass/i.test(o.material.name)){
+          o.material.transparent = true; o.material.opacity = 0.16; o.material.depthWrite = false;
+          o.material.roughness = 0.12; o.material.metalness = 0.0; o.material.color.setHex(0xb9c6c8);
+        }
+      }
+    }
+  });
+  PROTO[id] = {scene: sc, box: bx, center: c, size: s};
+}
+function loadModels(done){
+  var ids = MODEL_IDS.filter(function(id){ return MDL[id]; });
+  if (!ids.length){ done(); return; }
+  var left = ids.length, finished = false;
+  var bar = document.querySelector('#loadbar i');
+  function oneDone(){
+    if (finished) return;
+    left--;
+    bar && (bar.style.width = Math.round((1 - left / ids.length) * 100) + '%');
+    if (left <= 0){ finished = true; bar && (bar.style.width = '100%'); done(); }
+  }
+  ids.forEach(function(id){
+    var loader = new THREE.GLTFLoader();
+    try {
+      loader.parse(MDL[id].gltf, '', function(gltf){
+        try { prepProto(id, gltf.scene); } catch (e){ console.warn('[13F] prep fail', id, e); }
+        oneDone();
+      }, function(err){
+        console.warn('[13F] model parse fail', id, err);
+        oneDone();
+      });
+    } catch (e){ console.warn('[13F] model fail', id, e); oneDone(); }
+  });
+}
+/* 生成模型实例。anchor: 'bottom'（默认，底面中心落地）| 'center' | 'top' | 'orig' */
+function spawn(id, parent, x, y, z, o){
+  o = o || {};
+  var p = PROTO[id]; if (!p) return null;
+  var wrap = new THREE.Group();
+  wrap.position.set(x, y, z);
+  wrap.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ');
+  var s = o.scale == null ? 1 : o.scale;
+  wrap.scale.setScalar(s);
+  var inst = p.scene.clone(true);
+  var a = o.anchor || 'bottom';
+  if (a === 'center') inst.position.set(-p.center.x, -p.center.y, -p.center.z);
+  else if (a === 'top') inst.position.set(-p.center.x, -p.box.max.y, -p.center.z);
+  else if (a === 'bottom') inst.position.set(-p.center.x, -p.box.min.y, -p.center.z);
+  // 'orig'：不挪
+  wrap.add(inst);
+  if (parent) parent.add(wrap);
+  return wrap;
+}
+
+/* ======================================================================
+   走廊
+   ====================================================================== */
+var C = null;                                   // 当前走廊
+var state = {phase: 'menu', floor: 0, anomaly: null, prevAnomaly: null, mistakes: 0, t0: 0, won: false};
+
+function clearCorridor(){
+  if (!C) return;
+  scene.remove(C.root);
+  C.root.traverse(function(o){
+    if (o.isMesh || o.isLine || o.isPoints){
+      if (o.geometry && !protoGeo.has(o.geometry)) o.geometry.dispose();
+      var m = o.material;
+      if (m && m.userData && m.userData.own){
+        ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap'].forEach(function(k){
+          if (m[k] && m[k].isCanvasTexture) m[k].dispose();
+        });
+        m.dispose();
+      }
+    }
+  });
+  C = null;
+}
+
+function addLamp(C, z, idx){
+  var g = new THREE.Group(); g.position.set(0, CH, z); C.root.add(g);
+  // 灯具模型（吸顶日光灯）
+  var fix = spawn('lamp', g, 0, -0.01, 0, {anchor: 'orig', scale: 1.15});
+  // 灯管发光面（贴在灯具下沿，方便做闪烁/变色）
+  var tubeMat = ownMat(M.tubeWarm.clone());
+  var tube = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.022), tubeMat);
+  tube.rotation.x = Math.PI / 2; tube.position.set(0, -0.028, 0); g.add(tube);
+  tube.material.userData.own = true;
+  var light = new THREE.PointLight(0xffe7c2, 1.0, 10.5, 1.55);
+  light.position.set(0, -0.22, 0); g.add(light);
+  C.lamps.push({g: g, fix: fix, tube: tube, tubeMat: tubeMat, light: light, base: 1.0, z: z, on: true});
+}
+
+function makeNotice(C, z, alt, texOverride){
+  var tex = texOverride || noticeTex(alt);
+  var frame = box(0.035, 1.08, 0.86, C.mats.frame); frame.position.set(HW - 0.016, 1.52, z); C.root.add(frame);
+  var mat = ownMat(new THREE.MeshBasicMaterial({map: tex, color: 0xc4bea9}));
+  var pl = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.975), mat);
+  pl.rotation.y = -Math.PI / 2; pl.position.set(HW - 0.036, 1.52, z);
+  C.root.add(pl);
+  C.notice = {mesh: pl, mat: mat, z: z};
+  // 公告上方一盏小壁灯（暖黄，照得公告发亮）
+  var pl2 = new THREE.PointLight(0xffd9a0, 0.45, 3.2, 1.8);
+  pl2.position.set(HW - 0.35, 2.25, z); C.root.add(pl2);
+  C.noticeLight = pl2;
+}
+
+function makeDoor(C, z, idx, floor){
+  var grp = new THREE.Group(); C.root.add(grp);
+  var fx = -HW + 0.05;                         // 门框贴墙位置
+  // 门套
+  var j1 = box(0.075, DOOR_H + 0.08, 0.08, M.woodDark); j1.position.set(fx, (DOOR_H + 0.08) / 2, z - DOOR_W / 2 - 0.04); grp.add(j1);
+  var j2 = box(0.075, DOOR_H + 0.08, 0.08, M.woodDark); j2.position.set(fx, (DOOR_H + 0.08) / 2, z + DOOR_W / 2 + 0.04); grp.add(j2);
+  var ln = box(0.08, 0.085, DOOR_W + 0.16, M.woodDark); ln.position.set(fx, DOOR_H + 0.042, z); grp.add(ln);
+  // 门板（带合页的转轴，方便“门虚掩”异常）
+  var pivot = new THREE.Group(); pivot.position.set(-HW + 0.028, 0, z - DOOR_W / 2);
+  grp.add(pivot);
+  var slabMat = ownMat(M.doorWood.clone());
+  var slab = box(0.05, DOOR_H, DOOR_W, slabMat); slab.position.set(0, DOOR_H / 2 + 0.004, DOOR_W / 2); pivot.add(slab);
+  if (M.doorDecal){
+    // 贴花盖在门板正面（朝走廊 +X）
+    var decal = new THREE.Mesh(new THREE.PlaneGeometry(DOOR_W + 0.02, DOOR_H + 0.012), M.doorDecal);
+    decal.rotation.y = Math.PI / 2; decal.position.set(0.027, DOOR_H / 2 + 0.004, DOOR_W / 2); pivot.add(decal);
+  } else {
+    // 没有贴花时用凹槽装饰
+    var pm = M.woodDark;
+    [[0.52, 0.62], [1.28, 0.92]].forEach(function(pn){
+      var ph = pn[1], py = pn[0] + ph / 2;
+      var top = box(0.012, 0.03, DOOR_W - 0.24, pm); top.position.set(0.03, py + ph / 2, DOOR_W / 2); pivot.add(top);
+      var bot = box(0.012, 0.03, DOOR_W - 0.24, pm); bot.position.set(0.03, py - ph / 2, DOOR_W / 2); pivot.add(bot);
+      var lf = box(0.012, ph, 0.03, pm); lf.position.set(0.03, py, DOOR_W / 2 - (DOOR_W - 0.24) / 2); pivot.add(lf);
+      var rt = box(0.012, ph, 0.03, pm); rt.position.set(0.03, py, DOOR_W / 2 + (DOOR_W - 0.24) / 2); pivot.add(rt);
+    });
+  }
+  // 门把手
+  var kb = box(0.03, 0.13, 0.04, M.metal); kb.position.set(0.045, 1.02, DOOR_W - 0.12); pivot.add(kb);
+  var kl = box(0.07, 0.022, 0.022, M.metal); kl.position.set(0.075, 1.05, DOOR_W - 0.12); pivot.add(kl);
+  // 门牌
+  var plateMat = ownMat(new THREE.MeshBasicMaterial({map: plateTex(roomNo(floor, idx)), color: 0xcfcac0}));
+  var plate = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.13), plateMat);
+  plate.rotation.y = Math.PI / 2; plate.position.set(-HW + 0.056, DOOR_H + 0.20, z); grp.add(plate);
+  // 门缝漏光/黑影贴片（默认隐藏，虚掩时用）
+  var dark = new THREE.Mesh(new THREE.PlaneGeometry(DOOR_W, DOOR_H), M.black);
+  dark.rotation.y = Math.PI / 2; dark.position.set(-HW + 0.012, DOOR_H / 2, z); dark.visible = false; grp.add(dark);
+  var d = {grp: grp, pivot: pivot, plate: plate, plateMat: plateMat, z: z, idx: idx, dark: dark, slab: slab, open: 0};
+  C.doors.push(d);
+  return d;
+}
+function setDoorNumber(d, text){
+  d.plateMat.map = plateTex(text);
+  d.plateMat.needsUpdate = true;
+}
+
+function addWallDecal(C, tex, w, h, x, y, z, side, opacity){
+  // side: -1 贴在左墙（朝 +X）；+1 贴右墙（朝 -X）
+  var mat = ownMat(new THREE.MeshBasicMaterial({map: tex, transparent: true, opacity: opacity == null ? 1 : opacity, depthWrite: false}));
+  var m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+  m.position.set(side < 0 ? -HW + 0.012 : HW - 0.012, y, z);
+  C.root.add(m);
+  return m;
+}
+
+/* 门旁的窗（左墙，朝走廊 +X）。窗内人影默认隐藏，由异常 window_figure 显示 */
+function makeWindow(C, z, idx){
+  var g = new THREE.Group(); C.root.add(g);
+  var W = 0.74, H = 0.92, y0 = 1.32, yc = y0 + H / 2;
+  var innerMat = new THREE.MeshBasicMaterial({map: windowInnerTex()});
+  var inner = new THREE.Mesh(new THREE.PlaneGeometry(W, H), innerMat);
+  inner.rotation.y = Math.PI / 2; inner.position.set(-HW + 0.012, yc, z); g.add(inner);
+  // 木窗框 + 窗台 + 十字窗棂
+  var fr = M.woodDark, t = 0.07, dp = 0.09;
+  var top = box(dp, t, W + t * 2, fr); top.position.set(-HW + 0.045, y0 + H + t / 2, z);
+  var bot = box(dp + 0.06, t, W + t * 2 + 0.08, fr); bot.position.set(-HW + 0.05, y0 - t / 2, z);
+  var lf = box(dp, H, t, fr); lf.position.set(-HW + 0.045, yc, z - W / 2 - t / 2);
+  var rt = box(dp, H, t, fr); rt.position.set(-HW + 0.045, yc, z + W / 2 + t / 2);
+  var barV = box(0.04, H, 0.035, fr); barV.position.set(-HW + 0.032, yc, z);
+  var barH = box(0.04, 0.035, W, fr); barH.position.set(-HW + 0.032, y0 + H * 0.5, z);
+  g.add(top, bot, lf, rt, barV, barH);
+  // 玻璃
+  var glass = new THREE.Mesh(new THREE.PlaneGeometry(W, H), M.winGlass);
+  glass.rotation.y = Math.PI / 2; glass.position.set(-HW + 0.058, yc, z); g.add(glass);
+  // 窗内人影（半身，默认隐藏）
+  var figMat = ownMat(new THREE.MeshBasicMaterial({map: bustTex(), transparent: true, depthWrite: false, opacity: 0.96}));
+  var fig = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.87), figMat);
+  fig.rotation.y = Math.PI / 2; fig.position.set(-HW + 0.024, y0 + 0.38, z); fig.visible = false; g.add(fig);
+  C.windows.push({group: g, z: z, idx: idx, fig: fig});
+}
+
+function buildCorridor(floor, anomalyId){
+  clearCorridor();
+  var root = new THREE.Group(); scene.add(root);
+  C = {root: root, floor: floor, anomalyId: anomalyId, lamps: [], doors: [], frames: [], windows: [], anim: [], ownMats: []};
+  // 每个走廊一份可改色的墙面/地面材质（共享贴图）
+  C.mats = {
+    wall: ownMat(M.wall.clone()), wallLow: ownMat(M.wallLow.clone()),
+    floor: ownMat(M.floor.clone()), ceil: ownMat(M.ceil.clone()),
+    frame: ownMat(M.woodDark.clone()), conc: ownMat(M.conc.clone())
+  };
+  var zA = NEARZ, zB = -LEN, TL = zA - zB, zc = (zA + zB) / 2;
+
+  /* ---------- 地面 / 天花 ---------- */
+  var fl = quad(HW * 2, TL, C.mats.floor, HW * 2 / 2.2, TL / 2.2);
+  fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0, zc); root.add(fl);
+  var ce = quad(HW * 2, TL, C.mats.ceil, HW * 2 / 1.35, TL / 1.35);
+  ce.rotation.x = Math.PI / 2; ce.position.set(0, CH, zc); root.add(ce);
+
+  /* ---------- 左右墙：绿墙裙 + 白墙 + 踢脚 + 腰线 ---------- */
+  function side(sign){
+    var lw = 1.05;
+    var low = quad(TL, lw, C.mats.wallLow, TL / 2.4, lw / 2.4);
+    low.rotation.y = -sign * Math.PI / 2; low.position.set(sign * HW, lw / 2, zc); root.add(low);
+    var up = quad(TL, CH - lw, C.mats.wall, TL / 2.4, (CH - lw) / 2.4);
+    up.rotation.y = -sign * Math.PI / 2; up.position.set(sign * HW, lw + (CH - lw) / 2, zc); root.add(up);
+    var sk = box(0.03, 0.12, TL, M.woodDark); sk.position.set(sign * (HW - 0.015), 0.06, zc); root.add(sk);
+    var rl = box(0.024, 0.04, TL, M.woodDark); rl.position.set(sign * (HW - 0.012), lw, zc); root.add(rl);
+  }
+  side(-1); side(1);
+
+  /* ---------- 近端（入口）墙 + 楼梯间常闭门 ---------- */
+  var nw = quad(HW * 2, CH, C.mats.wall, HW * 2 / 2.4, CH / 2.4);
+  nw.rotation.y = Math.PI; nw.position.set(0, CH / 2, NEARZ); root.add(nw);
+  var nd = new THREE.Group(); root.add(nd);
+  var nj1 = box(0.09, 2.12, 1.2, M.woodDark); nj1.position.set(0, 1.06, NEARZ - 0.045);
+  // 入口门（单扇，贴墙）
+  var ent = box(1.1, 2.06, 0.05, M.doorWood); ent.position.set(0, 1.03, NEARZ - 0.03); nd.add(ent);
+  var entSignMat = ownMat(new THREE.MeshBasicMaterial({map: signTex('楼梯间', '#153a22', '#dff3e2'), color: 0xc9c5b6}));
+  var entSign = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.165), entSignMat);
+  entSign.rotation.y = Math.PI; entSign.position.set(0, 2.28, NEARZ - 0.062); nd.add(entSign);
+  var entKnob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 10), M.metal); entKnob.position.set(0.42, 1.02, NEARZ - 0.085); nd.add(entKnob);
+  var entFrameT = box(1.26, 0.07, 0.09, M.woodDark); entFrameT.position.set(0, 2.12, NEARZ - 0.04); nd.add(entFrameT);
+  var entFrameL = box(0.08, 2.12, 0.09, M.woodDark); entFrameL.position.set(-0.59, 1.06, NEARZ - 0.04); nd.add(entFrameL);
+  var entFrameR = box(0.08, 2.12, 0.09, M.woodDark); entFrameR.position.set(0.59, 1.06, NEARZ - 0.04); nd.add(entFrameR);
+
+  /* ---------- 远端墙（门洞 + 楼梯） ---------- */
+  var OPW = 1.24, OPH = 2.12;
+  var fwL = HW - OPW / 2;
+  var ql = quad(fwL, CH, C.mats.wall, fwL / 2.4, CH / 2.4); ql.position.set(-(OPW / 2 + fwL / 2), CH / 2, -LEN); root.add(ql);
+  var qr = quad(fwL, CH, C.mats.wall, fwL / 2.4, CH / 2.4); qr.position.set(OPW / 2 + fwL / 2, CH / 2, -LEN); root.add(qr);
+  var qt = quad(OPW, CH - OPH, C.mats.wall, OPW / 2.4, (CH - OPH) / 2.4); qt.position.set(0, OPH + (CH - OPH) / 2, -LEN); root.add(qt);
+  // 门洞木框
+  var ffL = box(0.09, OPH, 0.12, M.woodDark); ffL.position.set(-OPW / 2 - 0.01, OPH / 2, -LEN - 0.02); root.add(ffL);
+  var ffR = box(0.09, OPH, 0.12, M.woodDark); ffR.position.set(OPW / 2 + 0.01, OPH / 2, -LEN - 0.02); root.add(ffR);
+  var ffT = box(OPW + 0.2, 0.09, 0.12, M.woodDark); ffT.position.set(0, OPH + 0.01, -LEN - 0.02); root.add(ffT);
+  var fSignMat = ownMat(new THREE.MeshBasicMaterial({map: signTex('↑ 楼梯', '#153a22', '#dff3e2'), color: 0xc9c5b6}));
+  var fSign = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.19), fSignMat); fSign.position.set(0, OPH + 0.36, -LEN + 0.012); root.add(fSign);
+
+  /* ---------- 楼梯间 ---------- */
+  var sg = new THREE.Group(); root.add(sg);
+  var SW = 0.66;                                   // 楼梯间半宽
+  var SB = -LEN - 5.4;                             // 楼梯间后墙
+  for (var si = 0; si < STAIR_N; si++){
+    var hTop = (si + 1) * STAIR_R;
+    var zc2 = STAIR_Z0 - (si + 0.5) * STAIR_D;
+    var sb = box(SW * 2, hTop, STAIR_D, M.concDark); sb.position.set(0, hTop / 2, zc2); sg.add(sb);
+    var tread = quad(SW * 2, STAIR_D, C.mats.conc, SW * 2 / 1.2, STAIR_D / 1.2);
+    tread.rotation.x = -Math.PI / 2; tread.position.set(0, hTop + 0.002, zc2); sg.add(tread);
+  }
+  // 顶端平台 + 后墙 + 侧墙 + 顶
+  var landD = STAIR_TOP - SB;
+  var landZc = (STAIR_TOP + SB) / 2;
+  var landTop = quad(SW * 2, landD, C.mats.conc, SW * 2 / 1.2, landD / 1.2);
+  landTop.rotation.x = -Math.PI / 2; landTop.position.set(0, STAIR_H + 0.002, landZc); sg.add(landTop);
+  var landBody = box(SW * 2, STAIR_H, landD, M.concDark); landBody.position.set(0, STAIR_H / 2 - 0.01, landZc); sg.add(landBody);
+  var SW_TOP = STAIR_H + 2.6;                      // 楼梯间净高
+  // 楼梯间左 / 右墙
+  var sLen = STAIR_Z0 - SB; var sZc = (STAIR_Z0 + SB) / 2;
+  [-1, 1].forEach(function(sign){
+    var w = quad(sLen, SW_TOP, C.mats.conc, sLen / 2.0, SW_TOP / 2.0);
+    w.rotation.y = -sign * Math.PI / 2; w.position.set(sign * SW, SW_TOP / 2, sZc); sg.add(w);
+  });
+  var bWall = quad(SW * 2, SW_TOP, C.mats.conc, SW * 2 / 2.0, SW_TOP / 2.0);
+  bWall.position.set(0, SW_TOP / 2, SB); sg.add(bWall);
+  var sCeil = quad(SW * 2, sLen, M.darkMetal, 1, 1);
+  sCeil.rotation.x = Math.PI / 2; sCeil.position.set(0, SW_TOP, sZc); sg.add(sCeil);
+  // 顶端平台通向上一层的那扇门（贴着后墙，不开）
+  var topDoor = box(0.95, 2.02, 0.05, M.doorWood); topDoor.position.set(0, STAIR_H + 1.01, SB + 0.04); sg.add(topDoor);
+  var topL = box(1.08, 0.07, 0.09, M.woodDark); topL.position.set(0, STAIR_H + 2.06, SB + 0.05); sg.add(topL);
+  var topSignMat = ownMat(new THREE.MeshBasicMaterial({map: signTex(floor + 1 >= TARGET ? '13F' : (floor + 1) + 'F', '#22301f', '#e6f0dc'), color: 0xc9c5b6}));
+  var topSign = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.11), topSignMat); topSign.position.set(0, STAIR_H + 2.22, SB + 0.07); sg.add(topSign);
+  // 金属扶手（右侧墙）
+  var railLen = Math.sqrt(Math.pow(STAIR_N * STAIR_D, 2) + Math.pow(STAIR_H, 2)) + 0.5;
+  var ang = Math.atan2(STAIR_R, STAIR_D);
+  var rail = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, railLen, 10), M.metal);
+  rail.rotation.x = -(Math.PI / 2 - ang);
+  rail.position.set(SW - 0.07, 0.92 + STAIR_H / 2, (STAIR_Z0 + STAIR_TOP) / 2); sg.add(rail);
+  for (var pj = 0; pj < 4; pj++){
+    var t = pj / 3;
+    var post = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.9, 8), M.metal);
+    post.position.set(SW - 0.07, 0.92 + STAIR_H * t - 0.45 + 0.02 + STAIR_H / 2 - STAIR_H / 2, STAIR_Z0 - (STAIR_Z0 - STAIR_TOP) * t);
+    post.position.y = 0.47 + Math.max(0, STAIR_H * ((STAIR_Z0 - (STAIR_Z0 - (STAIR_Z0 - STAIR_TOP) * t)) / (STAIR_Z0 - STAIR_TOP)));
+    sg.add(post);
+  }
+  // 楼梯间壁灯（模型 + 点光）
+  var wl = new THREE.Group(); wl.position.set(SW - 0.03, 2.55, -LEN - 2.0); sg.add(wl);
+  spawn('walllamp', wl, 0, 0, 0, {anchor: 'center', ry: -Math.PI / 2, scale: 1.0});
+  var stairLight = new THREE.PointLight(0xffd8a8, 0.85, 9, 1.6);
+  stairLight.position.set(SW - 0.4, 2.55, -LEN - 2.0); sg.add(stairLight);
+  var stairLight2 = new THREE.PointLight(0xffe2bc, 0.6, 7, 1.6);
+  stairLight2.position.set(0, STAIR_H + 2.1, landZc); sg.add(stairLight2);
+  C.stairs = {group: sg};
+
+  /* ---------- 8 扇房门（左侧） ---------- */
+  for (var i = 0; i < 8; i++) makeDoor(C, DOORS_Z[i], i, floor);
+  /* ---------- 每扇门旁边一扇窗（左侧，门往走廊尽头方向偏 1.3m） ---------- */
+  for (var wi = 0; wi < 8; wi++) makeWindow(C, DOORS_Z[wi] - 1.3, wi);
+
+  /* ---------- 右墙：公告栏 + 各色杂物 ---------- */
+  makeNotice(C, -1.75, false);
+
+  // 灭火器（挂在右墙边地上）+ 上方红牌
+  var extG = new THREE.Group(); root.add(extG);
+  var ext = spawn('ext', extG, HW - 0.32, 0, -6.15, {ry: -Math.PI / 2, anchor: 'bottom'});
+  var extSignMat = ownMat(new THREE.MeshBasicMaterial({map: signTex('灭火器', '#7c1712', '#ffe9e2'), color: 0xcdc8b8}));
+  var extSign = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.13), extSignMat);
+  extSign.rotation.y = -Math.PI / 2; extSign.position.set(HW - 0.012, 1.42, -6.15); root.add(extSign);
+  C.ext = {group: extG, model: ext, sign: extSign};
+
+  // 挂钟（右墙）
+  var clock = spawn('clock', root, HW - 0.03, 2.06, -11.4, {ry: -Math.PI / 2, anchor: 'center', scale: 1.0});
+  C.clock = clock;
+
+  // 两幅挂画（右墙）
+  [-16.6, -24.6].forEach(function(fz, fi){
+    var fr = spawn('frame', root, HW - 0.03, 1.74, fz, {ry: -Math.PI / 2, anchor: 'center', scale: 0.72});
+    if (fr) C.frames.push({wrap: fr, z: fz});
+  });
+
+  // 垃圾桶（右墙近尽头）
+  var trash = spawn('trash', root, HW - 0.5, 0, -30.3, {ry: 0.5, anchor: 'bottom', scale: 0.68});
+  C.trash = trash;
+
+  // 盆栽（尽头右角）
+  var plant = spawn('plant', root, HW - 0.5, 0, -34.85, {ry: 0.7, anchor: 'bottom', scale: 1.0});
+  C.plant = plant;
+
+  /* ---------- 90 年代楼道氛围装饰 ---------- */
+  C.decor = {};
+  // 电表箱（右墙，公告栏往里的上方）
+  C.decor.pbox = spawn('pbox', root, HW - 0.02, 2.02, -4.55, {ry: Math.PI / 2, anchor: 'center', scale: 1});
+  // 公用电话（右墙，挂钟往里）
+  C.decor.payphone = spawn('payphone', root, HW - 0.04, 1.42, -22.25, {ry: Math.PI / 2, anchor: 'center', scale: 1});
+  // 木梯靠右墙（走廊尽头前）
+  C.decor.ladder = spawn('ladder', root, HW - 0.34, 0, -33.05, {ry: Math.PI / 2, rz: 0.17, anchor: 'bottom', scale: 1});
+  // 木凳（右墙挂钟下方）
+  C.decor.stool = spawn('stool', root, HW - 0.3, 0, -13.3, {ry: -0.4, anchor: 'bottom', scale: 1});
+  // 扫帚靠右墙（近入口）
+  C.decor.broom = spawn('broom', root, HW - 0.17, 0, -2.72, {ry: Math.PI, rz: 0.12, anchor: 'bottom', scale: 1});
+  // 小广告贴纸：开锁 / 疏通下水道 / 搬家 / 修煤气灶
+  addWallDecal(C, stickerTex('lock'),   0.30, 0.165, 0, 1.56, -7.85, 1);
+  addWallDecal(C, stickerTex('drain'),  0.34, 0.187, 0, 1.34, -10.35, 1);
+  addWallDecal(C, stickerTex('movers'), 0.30, 0.165, 0, 1.52, -15.75, 1);
+  addWallDecal(C, stickerTex('gas'),    0.30, 0.165, 0, 1.30, -24.2, 1);
+  addWallDecal(C, stickerTex('lock'),   0.28, 0.154, 0, 1.48, -13.9, -1);
+  // 手写标语：楼道内禁止停放自行车（左墙）
+  addWallDecal(C, stickerTex('sign'),   0.50, 0.275, 0, 1.56, -17.9, -1);
+  // 入口门上倒贴的福字
+  var fu = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), ownMat(new THREE.MeshBasicMaterial({map: stickerTex('fu'), transparent: true, color: 0xd8cfc0})));
+  fu.rotation.y = Math.PI; fu.position.set(0, 1.56, NEARZ - 0.062); root.add(fu);
+  // 电表箱旁的小牌子
+  var pbSign = new THREE.Mesh(new THREE.PlaneGeometry(0.30, 0.11), ownMat(new THREE.MeshBasicMaterial({map: signTex('3单元电表', '#f0e9cf', '#1d1a16'), color: 0xcfcac0})));
+  pbSign.rotation.y = -Math.PI / 2; pbSign.position.set(HW - 0.014, 1.46, -4.55); root.add(pbSign);
+
+  // 电线：沿右墙顶角走到尽头
+  C.cables = [];
+  (function addCableRun(){
+    var pts = [];
+    var cableMat = new THREE.MeshStandardMaterial({color: 0x18191a, roughness: 0.75, metalness: 0.1});
+    C.mats.cable = ownMat(cableMat);
+    for (var k = 0; k < 3; k++){
+      var y0 = CH - 0.05 - k * 0.028, x0 = HW - 0.045 - k * 0.018;
+      var curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(x0, y0, NEARZ), new THREE.Vector3(x0, y0 - 0.01 * (k + 1), -8),
+        new THREE.Vector3(x0, y0 - 0.005, -18), new THREE.Vector3(x0, y0, -28), new THREE.Vector3(x0, y0 - 0.02, -LEN + 0.3)
+      ]);
+      var tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.011 - k * 0.002, 6, false), cableMat);
+      root.add(tube); C.cables.push(tube);
+    }
+  })();
+
+  /* ---------- 吸顶日光灯 ---------- */
+  var lampZ = [-2.2, -8.2, -14.2, -20.2, -26.2, -32.2];
+  for (var li = 0; li < lampZ.length; li++) addLamp(C, lampZ[li], li);
+
+  /* ---------- 环境光 ---------- */
+  var amb = new THREE.AmbientLight(0x3b4038, 0.95);
+  root.add(amb);
+  C.amb = amb;
+  var hemi = new THREE.HemisphereLight(0x8b937e, 0x1b1e18, 0.35);
+  root.add(hemi);
+
+  /* ---------- 套用异常 ---------- */
+  if (anomalyId && ANOM[anomalyId]) ANOM[anomalyId].apply(C);
+  C.tick = null;
+}
+
+/* ======================================================================
+   异常表（每个函数只改当前走廊 C）
+   ====================================================================== */
+var ANOM = {
+  flicker: {label: '灯在不停闪', apply: function(C){
+    C.tick = function(dt, t){
+      for (var i = 0; i < C.lamps.length; i++){
+        var L = C.lamps[i];
+        var n = Math.sin(t * (7 + i * 1.3) + i * 2.1) * Math.sin(t * 23.7 + i);
+        var on = n > -0.25 && (Math.sin(t * 1.7 + i * 4) > -0.8);
+        L.light.intensity = on ? L.base * (0.55 + 0.45 * Math.abs(n)) : 0.04;
+        L.tubeMat.color.setHex(on ? 0xfff1d2 : 0x22231f);
+      }
+    };
+  }},
+  light_red: {label: '灯变成了红色', apply: function(C){
+    for (var i = 0; i < C.lamps.length; i++){
+      var L = C.lamps[i];
+      L.light.color.setHex(0xff2418); L.light.intensity = 0.85;
+      L.tubeMat.color.setHex(0xff3020);
+    }
+    C.amb.color.setHex(0x3a1512);
+  }},
+  lamp_fewer: {label: '只亮了两盏灯', apply: function(C){
+    for (var i = 0; i < C.lamps.length; i++){
+      var L = C.lamps[i];
+      if (i % 3 !== 1){ L.light.intensity = 0.0; L.tubeMat.map = null; L.tubeMat.color.setHex(0x232420); L.on = false; }
+      else { L.light.color.setHex(0xd8e2c2); }
+    }
+  }},
+  notice_ok: {label: '公告内容变了', apply: function(C){
+    var nt = noticeTex(true);
+    C.notice.mat.map = nt; C.notice.mat.userData.own = true; C.notice.mat.needsUpdate = true;
+  }},
+  notice_stair: {label: '公告变成了“楼梯损坏只能坐电梯”', apply: function(C){
+    var nt = noticeTex('elevator');
+    C.notice.mat.map = nt; C.notice.mat.userData.own = true; C.notice.mat.needsUpdate = true;
+  }},
+  frame_glitch: {label: '墙上的照片全部花屏了', apply: function(C){
+    var gt = glitchTex();
+    gt.wrapS = THREE.RepeatWrapping; gt.repeat.x = -1; gt.offset.x = 1;   // 模型 UV 与画布左右相反，翻回来
+    for (var fi = 0; fi < C.frames.length; fi++){
+      C.frames[fi].wrap.traverse(function(o){
+        if (o.isMesh && o.material && /artwork/i.test(o.material.name || '')){
+          o.material = o.material.clone();
+          o.material.map = gt; o.material.color.setHex(0xffffff);
+          o.material.emissive && o.material.emissive.setHex(0x555555);
+          o.material.needsUpdate = true;
+        }
+      });
+    }
+  }},
+  window_figure: {label: '有一扇窗户里站着人影', apply: function(C){
+    if (!C.windows.length) return;
+    var w = C.windows[3];
+    w.fig.visible = true;
+    // 窗里透出一点发冷的光，人影更明显
+    var glow = new THREE.PointLight(0xbfe0d0, 0.45, 2.6, 1.9);
+    glow.position.set(-HW + 0.5, 1.85, w.z); C.root.add(glow);
+  }},
+  girl: {label: '走廊尽头站着一个无头的小女孩', apply: function(C){
+    var g = spawn('girl', C.root, 0.02, 0, -35.0, {ry: 0, anchor: 'bottom', scale: 1.0});
+    C.girl = g;
+  }},
+  door_missing: {label: '少了一扇门', apply: function(C){
+    var d = C.doors[3]; d.grp.visible = false;
+    // 原来门的位置补一块墙（跟周围一致）
+    var patchLow = quad(1.3, 1.05, C.mats.wallLow, 1.3 / 2.4, 1.05 / 2.4);
+    patchLow.rotation.y = Math.PI / 2; patchLow.position.set(-HW + 0.004, 0.525, d.z); C.root.add(patchLow);
+    var patchUp = quad(1.3, CH - 1.05, C.mats.wall, 1.3 / 2.4, (CH - 1.05) / 2.4);
+    patchUp.rotation.y = Math.PI / 2; patchUp.position.set(-HW + 0.004, 1.05 + (CH - 1.05) / 2, d.z); C.root.add(patchUp);
+    d.hidden = true;
+  }},
+  door_extra: {label: '多了一扇门', apply: function(C){
+    // 在 5、6 号门中间挤出一扇小门（非标准位置）
+    var z = (DOORS_Z[4] + DOORS_Z[5]) / 2;
+    var extra = makeDoor(C, z, 8, C.floor);
+    extra.isExtra = true;
+    setDoorNumber(extra, '00');
+  }},
+  door_ajar: {label: '有一扇门虚掩着', apply: function(C){
+    var d = C.doors[2];
+    d.pivot.rotation.y = 0.42; d.dark.visible = true;
+    // 门缝里的两点眼光
+    var eyeMat = ownMat(new THREE.MeshBasicMaterial({color: 0xd9e6d2}));
+    [-0.035, 0.035].forEach(function(dz){
+      var e = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), eyeMat);
+      e.position.set(-HW + 0.035, 1.52, d.z + dz - 0.32); C.root.add(e);
+    });
+  }},
+  plate_13: {label: '门牌号全变成了 13', apply: function(C){
+    for (var i = 0; i < C.doors.length; i++) setDoorNumber(C.doors[i], '13');
+  }},
+  blood_hands: {label: '墙上多了血手印', apply: function(C){
+    var tx = handTex();
+    addWallDecal(C, tx, 1.15, 1.15, 0, 1.45, -9.6, 1);
+    addWallDecal(C, tx, 0.9, 0.9, 0, 1.25, -13.0, -1);
+    addWallDecal(C, tx, 1.0, 1.0, 0, 1.5, -27.2, 1);
+  }},
+  wall_red: {label: '墙在渗血', apply: function(C){
+    C.mats.wall.color.setHex(0x8a3129);
+    C.mats.wallLow.color.setHex(0x511a17);
+    C.mats.ceil.color.setHex(0xa89085);
+  }},
+  ext_gone: {label: '灭火器不见了', apply: function(C){
+    C.ext.group.visible = false; C.ext.sign.visible = false;
+  }},
+  trash_down: {label: '垃圾桶倒了', apply: function(C){
+    if (C.trash){ C.trash.rotation.z = Math.PI / 2 - 0.12; C.trash.rotation.y = 1.1; C.trash.position.set(HW - 0.95, 0.30, -30.0); }
+  }},
+  wet_sign: {label: '地上多了小心地滑的牌子', apply: function(C){
+    spawn('wetsign', C.root, 0.28, 0, -17.5, {ry: 0.4, anchor: 'bottom', scale: 1.0});
+  }},
+  boxes: {label: '走廊里堆了纸箱', apply: function(C){
+    spawn('box', C.root, -0.62, 0, -20.6, {ry: 0.25, anchor: 'bottom', scale: 1.0});
+    spawn('box', C.root, -0.55, 0, -21.35, {ry: -0.4, anchor: 'bottom', scale: 0.85});
+    spawn('box', C.root, -0.58, 0.42, -20.9, {ry: 0.9, anchor: 'bottom', scale: 0.72});
+  }},
+  plant_middle: {label: '走廊中间多了一盆植物', apply: function(C){
+    spawn('plant', C.root, 0.15, 0, -9.0, {ry: 2.1, anchor: 'bottom', scale: 1.0});
+  }},
+  fan_on: {label: '天花板上多了吊扇', apply: function(C){
+    var fan = spawn('fan', C.root, 0, CH - 0.42, -18.3, {anchor: 'top', scale: 1.0});
+    if (fan) C.tick = function(dt){ fan.rotation.y += dt * 7.5; };
+  }},
+  clock_flip: {label: '挂钟倒着挂', apply: function(C){
+    if (C.clock){ C.clock.rotation.z = Math.PI; }
+  }},
+  frame_tilt: {label: '挂画歪了', apply: function(C){
+    if (C.frames[0]) C.frames[0].wrap.rotation.z = 0.42;
+  }},
+  cables_hang: {label: '电线垂下来了', apply: function(C){
+    // 三根从天花板垂到半空的电缆
+    var mat = M.darkMetal;
+    [[-0.5, -12.4, 1.25], [0.15, -12.65, 0.95], [0.55, -12.3, 1.45]].forEach(function(c){
+      var cg = new THREE.Group(); cg.position.set(c[0], CH - 0.02, c[1]); C.root.add(cg);
+      var drop = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, c[2], 6), mat);
+      drop.position.y = -c[2] / 2; cg.add(drop);
+      var tail = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), mat); tail.position.y = -c[2]; cg.add(tail);
+    });
+  }},
+  figure: {label: '走廊尽头站着一个黑影', apply: function(C){
+    var mat = ownMat(new THREE.MeshBasicMaterial({map: figureTex(), transparent: true, depthWrite: false}));
+    var fig = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 1.95), mat);
+    fig.position.set(0.05, 0.98, -LEN + 0.22); C.root.add(fig);
+    C.tick = function(dt, t){ fig.position.x = 0.05 + Math.sin(t * 0.9) * 0.03; fig.scale.y = 1 + Math.sin(t * 2.2) * 0.006; };
+  }},
+  leak: {label: '天花板在漏水', apply: function(C){
+    var st = stainTex();
+    var m1 = ownMat(new THREE.MeshBasicMaterial({map: st, transparent: true, opacity: 0.95, depthWrite: false}));
+    var c1 = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.6), m1);
+    c1.rotation.x = Math.PI / 2; c1.position.set(0.15, CH - 0.015, -15.6); C.root.add(c1);
+    var p1 = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.0), m1);
+    p1.rotation.x = -Math.PI / 2; p1.position.set(0.15, 0.012, -15.6); C.root.add(p1);
+  }}
+};
+var ANOM_IDS = Object.keys(ANOM);
+
+/* ======================================================================
+   玩家 / 操作
+   ====================================================================== */
+var player = {x: 0, y: 0, z: -0.35, yaw: 0, pitch: 0, bob: 0, stepAcc: 0};
+var keys = {};
+var joy = {active: false, id: null, ox: 0, oy: 0, x: 0, y: 0};
+var lookTouch = {id: null, x: 0, y: 0};
+
+function resetPlayer(){
+  player.x = 0; player.z = -0.35; player.yaw = 0; player.pitch = 0; player.bob = 0; player.stepAcc = 0;
+  joy.active = false; joy.x = 0; joy.y = 0;
+  var jd = document.getElementById('joy');
+  jd.querySelector('i').style.transform = 'translate(0,0)';
+  refreshInputMode();
+}
+
+function floorHeightAt(z){
+  if (z > STAIR_Z0) return 0;
+  var t = (STAIR_Z0 - z) / STAIR_D;
+  if (t >= STAIR_N) return STAIR_H;
+  return t * STAIR_R;
+}
+
+function clampPlayer(){
+  var p = player;
+  // 近端墙
+  if (p.z > NEARZ - 0.42) p.z = NEARZ - 0.42;
+  // 走廊内
+  if (p.z > -LEN + 0.02){
+    var lim = HW - 0.34;
+    if (p.x > lim) p.x = lim; if (p.x < -lim) p.x = -lim;
+    // 远端门洞：不在门洞宽度内就不许穿过去
+    if (p.z < -LEN + 0.16 && Math.abs(p.x) > 0.52) p.z = -LEN + 0.16;
+  } else {
+    // 楼梯间
+    if (p.x > 0.5) p.x = 0.5; if (p.x < -0.5) p.x = -0.5;
+    if (p.z < STAIR_TOP - 0.12 - 0.9) p.z = STAIR_TOP - 0.12 - 0.9;   // 距后墙 1m
+  }
+  p.y = floorHeightAt(p.z);
+}
+
+function updatePlayer(dt){
+  var p = player;
+  var mf = 0, mr = 0;
+  if (keys['w'] || keys['arrowup']) mf += 1;
+  if (keys['s'] || keys['arrowdown']) mf -= 1;
+  if (keys['d'] || keys['arrowright']) mr += 1;
+  if (keys['a'] || keys['arrowleft']) mr -= 1;
+  if (joy.active){ mf += -joy.y; mr += joy.x; }
+  mf = Math.max(-1, Math.min(1, mf)); mr = Math.max(-1, Math.min(1, mr));
+  var len = Math.hypot(mf, mr);
+  if (len > 1){ mf /= len; mr /= len; }
+  var speed = 2.75;
+  var sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
+  var dx = (-sy * mf + cy * mr), dz = (-cy * mf - sy * mr);
+  var moving = (Math.abs(dx) + Math.abs(dz)) > 0.01;
+  p.x += dx * speed * dt; p.z += dz * speed * dt;
+  clampPlayer();
+  if (moving){
+    p.bob += dt * 9.2;
+    p.stepAcc += speed * dt;
+  } else p.bob += (0 - (p.bob % (Math.PI * 2))) * 0;   // 静止时保留相位
+  camera.position.set(p.x, p.y + EYE + (moving ? Math.sin(p.bob) * 0.022 : 0), p.z);
+  camera.rotation.set(p.pitch, p.yaw, 0);
+}
+
+/* ---------------- 判定 ---------------- */
+function showSub(text, ms){
+  var el = document.getElementById('sub');
+  el.textContent = text; el.classList.add('show');
+  clearTimeout(showSub._t);
+  if (ms !== 0) showSub._t = setTimeout(function(){ el.classList.remove('show'); }, ms || 2400);
+}
+function showPrompt(text){
+  var el = document.getElementById('prompt');
+  if (!text){ el.classList.remove('show'); return; }
+  if (el.textContent !== text) el.textContent = text;
+  el.classList.add('show');
+}
+function flash(kind){
+  var el = document.getElementById('flash');
+  el.className = ''; void el.offsetWidth;
+  el.className = kind + ' go';
+}
+function updateHUD(){
+  var f = state.floor;
+  document.getElementById('fl').innerHTML = f + 'F<small>/ ' + TARGET + 'F</small>';
+  var sub = f === 0 ? '0 层 · 楼梯入口（先上楼）' : (f >= TARGET ? '13 层 · 到了' : f + ' 层 · 找异常');
+  document.getElementById('hudsub').textContent = sub;
+  var dots = document.getElementById('dots');
+  if (dots.children.length !== TARGET + 1){
+    dots.innerHTML = '';
+    for (var i = 0; i <= TARGET; i++) dots.appendChild(document.createElement('i'));
+  }
+  for (var k = 0; k <= TARGET; k++){
+    dots.children[k].className = k === f ? 'cur' : (k < f ? 'on' : '');
+  }
+  var tr = document.getElementById('topright');
+  if (state.won) tr.innerHTML = '';
+}
+
+function pickAnomaly(){
+  var pool = ANOM_IDS.filter(function(id){ return id !== state.prevAnomaly; });
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function gotoFloor(f, anomalyId){
+  state.floor = f;
+  if (f === 0) state.anomaly = null;
+  else if (anomalyId !== undefined) state.anomaly = anomalyId;
+  else state.anomaly = (Math.random() < 0.55) ? pickAnomaly() : null;
+  state.prevAnomaly = state.anomaly;
+  buildCorridor(f, state.anomaly);
+  resetPlayer();
+  updateHUD();
+  state.phase = 'playing';
+  window.F13 && (window.F13.anomaly = state.anomaly);
+}
+
+function fadeDo(fn, delay, slow){
+  var fade = document.getElementById('fade');
+  if (delay){ setTimeout(function(){ fadeDo(fn, 0, slow); }, delay); return; }
+  fade.classList.add('on');
+  setTimeout(function(){
+    fn();
+    setTimeout(function(){ fade.classList.remove('on'); }, slow || 160);
+  }, 300);
+}
+
+function judge(choice){
+  if (state.phase !== 'playing') return;
+  state.phase = 'transition';
+  if (document.pointerLockElement) document.exitPointerLock();
+  showPrompt('');
+  var f = state.floor;
+  if (f === 0){
+    if (choice === 'back'){
+      showSub('这是你进来的那道门。往上走吧。', 1800);
+      player.z = -0.5; state.phase = 'playing';
+      return;
+    }
+    // 0 层 → 1 层（正式开局）
+    fadeDo(function(){
+      gotoFloor(1);
+      showSub('1 层。\n没有异常就往前走，有异常就往回走。', 3600);
+    });
+    return;
+  }
+  var had = !!state.anomaly;
+  var correct = (choice === 'fwd' && !had) || (choice === 'back' && had);
+  if (correct){
+    flash('ok');
+    if (f + 1 >= TARGET){
+      fadeDo(function(){
+        state.phase = 'win';
+        state.won = true;
+        var sec = Math.round((performance.now() - state.t0) / 1000);
+        document.getElementById('endStat').textContent =
+          '用时 ' + Math.floor(sec / 60) + ' 分 ' + (sec % 60) + ' 秒 · 判断失误 ' + state.mistakes + ' 次';
+        document.getElementById('end').classList.remove('hidden');
+        document.getElementById('hud').classList.add('hidden');
+        document.getElementById('topright').classList.add('hidden');
+      });
+    } else {
+      fadeDo(function(){
+        gotoFloor(f + 1);
+        if (f + 1 === 1) showSub('判断正确 —— 上到 1 层。', 1600);
+      }, 260);
+    }
+  } else {
+    flash('bad');
+    state.mistakes++;
+    showSub(had ? '「明明有异常，却往前走了……」' : '「明明没有异常，却往回走了……」', 2000);
+    fadeDo(function(){
+      gotoFloor(0);
+      showSub('……又回到了 0 层。\n重新走楼梯，从 1 层再来。', 3000);
+    }, 1500, 300);
+  }
+}
+
+/* ---------------- 事件绑定 ---------------- */
+addEventListener('keydown', function(e){
+  var k = e.key.toLowerCase();
+  keys[k] = true;
+  if (k === ' ' && state.phase === 'playing' && !document.pointerLockElement && !IS_TOUCH){
+    // 空格也可以锁鼠标
+    canvas.requestPointerLock && canvas.requestPointerLock();
+  }
+  if (k === 'f2'){ e.preventDefault(); window.F13 && window.F13.toggleHack(); }
+  if (k === 'f3'){ e.preventDefault(); var ids = ANOM_IDS; ANOM_IDS._dbg = ((ANOM_IDS._dbg == null ? -1 : ANOM_IDS._dbg) + 1) % ids.length; gotoFloor(1, ids[ANOM_IDS._dbg]); showSub('[调试] 异常 ' + (ANOM_IDS._dbg + 1) + '/' + ids.length + '：' + ids[ANOM_IDS._dbg], 2500); }
+  if (k === 'f4'){ e.preventDefault(); gotoFloor(1, null); showSub('[调试] 1 层 · 无异常', 2000); }
+  if (k === '1'){ e.preventDefault(); player.z -= 3; clampPlayer(); }
+  if (k === '2'){ e.preventDefault(); player.yaw += Math.PI / 2; }
+  if (k === '3'){ e.preventDefault(); player.yaw += Math.PI; }
+  if (k === '4'){ e.preventDefault(); player.pitch = 0.75; updatePlayer(0); }
+  if (k === '0'){ e.preventDefault(); player.pitch = 0; player.yaw = 0; updatePlayer(0); }
+  if (k === '5'){ e.preventDefault(); var ids = ANOM_IDS; ANOM_IDS._dbg = ((ANOM_IDS._dbg == null ? -1 : ANOM_IDS._dbg) + 1) % ids.length; gotoFloor(1, ids[ANOM_IDS._dbg]); showSub('[调试] 异常 ' + (ANOM_IDS._dbg + 1) + '/' + ids.length + '：' + ids[ANOM_IDS._dbg], 2500); }
+  if (k === '6'){ e.preventDefault(); gotoFloor(1, null); showSub('[调试] 1 层 · 无异常', 2000); }
+  if (k === 'f10'){ e.preventDefault(); showSub(JSON.stringify(window.F13 ? F13.protoInfo() : {}), 0); }
+  if (k === 'f11'){ e.preventDefault();
+    var out = [], tot = 0, pl = 0;
+    C.root.traverse(function(o){ if (!o.isMesh) return; tot++;
+      if (o.geometry && o.geometry.type === 'PlaneGeometry'){ pl++;
+        if (pl <= 14){ var p = o.geometry.parameters, wp = new THREE.Vector3(); o.getWorldPosition(wp);
+          out.push([pl, p.width.toFixed(1), p.height.toFixed(1), 'p', wp.x.toFixed(2), wp.y.toFixed(2), wp.z.toFixed(2), 'ry', o.rotation.y.toFixed(2), 'rx', o.rotation.x.toFixed(2), 'c', o.material.color ? o.material.color.getHexString() : '?'].join(' ')); }
+      }
+    });
+    showSub('tot=' + tot + ' pl=' + pl + '\n' + out.join('\n'), 0);
+  }
+});
+addEventListener('keyup', function(e){ keys[e.key.toLowerCase()] = false; });
+addEventListener('blur', function(){ keys = {}; });
+
+canvas.addEventListener('click', function(){
+  if (state.phase !== 'playing') return;
+  if (!IS_TOUCH && !document.pointerLockElement && canvas.requestPointerLock){
+    try { canvas.requestPointerLock(); } catch (e){}
+  }
+});
+addEventListener('mousemove', function(e){
+  if (document.pointerLockElement === canvas && state.phase === 'playing'){
+    player.yaw -= (e.movementX || 0) * 0.0021;
+    player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch - (e.movementY || 0) * 0.0021));
+  }
+});
+
+/* 触屏：左半屏摇杆走路，右半屏拖动转头 */
+canvas.addEventListener('touchstart', function(e){
+  if (state.phase !== 'playing') return;
+  for (var i = 0; i < e.changedTouches.length; i++){
+    var t = e.changedTouches[i];
+    if (!joy.active && t.clientX < innerWidth * 0.5 && t.clientY > innerHeight * 0.4){
+      joy.active = true; joy.id = t.identifier; joy.ox = t.clientX; joy.oy = t.clientY; joy.x = 0; joy.y = 0;
+    } else if (lookTouch.id === null){
+      lookTouch.id = t.identifier; lookTouch.x = t.clientX; lookTouch.y = t.clientY;
+    }
+  }
+  e.preventDefault();
+}, {passive: false});
+canvas.addEventListener('touchmove', function(e){
+  for (var i = 0; i < e.changedTouches.length; i++){
+    var t = e.changedTouches[i];
+    if (joy.active && t.identifier === joy.id){
+      var dx = t.clientX - joy.ox, dy = t.clientY - joy.oy;
+      var len = Math.hypot(dx, dy), max = 52;
+      if (len > max){ dx = dx / len * max; dy = dy / len * max; }
+      joy.x = dx / max; joy.y = dy / max;
+      var knob = document.querySelector('#joy i');
+      knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    } else if (t.identifier === lookTouch.id){
+      var mx = t.clientX - lookTouch.x, my = t.clientY - lookTouch.y;
+      lookTouch.x = t.clientX; lookTouch.y = t.clientY;
+      player.yaw -= mx * 0.0052;
+      player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch - my * 0.0048));
+    }
+  }
+  e.preventDefault();
+}, {passive: false});
+function touchEnd(e){
+  for (var i = 0; i < e.changedTouches.length; i++){
+    var t = e.changedTouches[i];
+    if (t.identifier === joy.id){
+      joy.active = false; joy.id = null; joy.x = 0; joy.y = 0;
+      var knob = document.querySelector('#joy i'); knob.style.transform = 'translate(0,0)';
+    } else if (t.identifier === lookTouch.id) lookTouch.id = null;
+  }
+}
+canvas.addEventListener('touchend', touchEnd);
+canvas.addEventListener('touchcancel', touchEnd);
+
+addEventListener('resize', function(){
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* ======================================================================
+   主循环
+   ====================================================================== */
+var lastT = performance.now();
+var clockT = 0;
+function tick(now){
+  requestAnimationFrame(tick);
+  var dt = Math.min(0.05, (now - lastT) / 1000); lastT = now; clockT += dt;
+  if (state.phase === 'playing'){
+    updatePlayer(dt);
+    // 提示语：靠进入口 / 靠近尽头楼梯
+    var p = player;
+    if (C){
+      if (p.z > -1.25 && state.floor >= 1) showPrompt('入口 —— 觉得「有异常」就一直走回来，推门下楼（→ 上一层）');
+      else if (p.z > -1.25 && state.floor === 0) showPrompt('这是你进来的门 · 沿走廊往尽头走');
+      else if (p.z < -LEN + 3.2) showPrompt(state.floor === 0 ? '前方楼梯 —— 上楼' : '尽头楼梯 —— 觉得「没有异常」就继续走上去（→ 上一层）');
+      else showPrompt('');
+      // 触发判定
+      if (state.phase === 'playing' && p.z > NEARZ - 0.5 && state.floor >= 1) judge('back');
+      else if (state.phase === 'playing' && p.z < -LEN - 3.35) judge('fwd');
+    }
+  }
+  if (C && C.tick) C.tick(dt, clockT);
+  renderer.render(scene, camera);
+}
+
+/* ======================================================================
+   启动
+   ====================================================================== */
+function startGame(){
+  document.getElementById('menu').classList.add('hidden');
+  document.getElementById('end').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  document.getElementById('topright').classList.remove('hidden');
+  document.getElementById('cross').classList.remove('hidden');
+  refreshInputMode();
+  state.mistakes = 0; state.t0 = performance.now(); state.won = false; state.prevAnomaly = null;
+  gotoFloor(0);
+  showSub('电梯坏了……\n公告写着：因为目前电梯损坏，目前只能先走楼梯，请谅解。', 5200);
+  if (!IS_TOUCH) setTimeout(function(){ if (!document.pointerLockElement) try { canvas.requestPointerLock(); } catch (e){} }, 60);
+}
+
+function boot(){
+  initMaterials();
+  // 进度条：贴图就绪 + 模型解析
+  var bar = document.querySelector('#loadbar i'); bar.style.width = '35%';
+  loadModels(function(){
+    bar.style.width = '100%';
+    var btn = document.getElementById('btnStart');
+    btn.disabled = false; btn.textContent = '进入楼道';
+    btn.addEventListener('click', startGame);
+    // 调试/分享视角：#f=1&a=door_ajar&x=0&z=-4&yaw=1.57&pitch=0
+    var DBG = {};
+    try {
+      location.hash.replace(/^#/, '').split('&').forEach(function(kv){
+        var p = kv.split('='); if (p[0]) DBG[p[0]] = p[1] === undefined ? '' : decodeURIComponent(p[1]);
+      });
+    } catch (e){}
+    if (DBG.f != null && DBG.f !== ''){
+      setTimeout(function(){
+        startGame();
+        gotoFloor(+DBG.f, DBG.a ? DBG.a : null);
+        if (DBG.x != null) player.x = +DBG.x;
+        if (DBG.z != null) player.z = +DBG.z;
+        if (DBG.yaw != null) player.yaw = +DBG.yaw;
+        if (DBG.pitch != null) player.pitch = +DBG.pitch;
+        if (DBG.sub === '0') document.getElementById('sub').classList.remove('show');
+        clampPlayer();
+        updatePlayer(0);
+      }, 80);
+    }
+  });
+  document.getElementById('btnAgain').addEventListener('click', function(){
+    document.getElementById('end').classList.add('hidden');
+    startGame();
+  });
+  requestAnimationFrame(tick);
+}
+
+/* 调试接口（测试用，不影响正常玩） */
+window.F13 = {
+  state: state, player: player, ANOM: ANOM, ANOM_IDS: ANOM_IDS,
+  jump: function(f, a){
+    document.getElementById('menu').classList.add('hidden');
+    document.getElementById('hud').classList.remove('hidden');
+    document.getElementById('topright').classList.remove('hidden');
+    document.getElementById('cross').classList.remove('hidden');
+    state.mistakes = 0; state.t0 = performance.now(); state.won = false;
+    gotoFloor(f, a);
+  },
+  tp: function(x, z, yaw){ player.x = x; player.z = z; if (yaw != null) player.yaw = yaw; },
+  judge: judge,
+  protoInfo: function(){
+    var o = {}; Object.keys(PROTO).forEach(function(k){
+      var s = PROTO[k].size, b = PROTO[k].box;
+      o[k] = {size: [+s.x.toFixed(2), +s.y.toFixed(2), +s.z.toFixed(2)], min: [+b.min.x.toFixed(2), +b.min.y.toFixed(2), +b.min.z.toFixed(2)], max: [+b.max.x.toFixed(2), +b.max.y.toFixed(2), +b.max.z.toFixed(2)]};
+    });
+    return o;
+  },
+  anomaly: null,
+  toggleHack: function(){ player._debug = !player._debug; }
+};
+
+boot();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小游戏合集 · 30 合 1</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{min-height:100vh;background:#05060b;color:#e8f0ff;
+ font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+ background-image:radial-gradient(60% 50% at 50% 0%,rgba(60,150,255,.18),transparent 70%),
+                  radial-gradient(50% 45% at 85% 90%,rgba(180,80,255,.16),transparent 70%);
+ display:flex;align-items:center;justify-content:center;padding:40px 20px}
+.wrap{width:min(1080px,100%)}
+h1{font-size:clamp(26px,4vw,40px);letter-spacing:6px;text-align:center;
+ background:linear-gradient(90deg,#38e8ff,#8f7bff,#c46bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{text-align:center;margin:10px 0 34px;font-size:13px;color:#6f88a8;letter-spacing:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px}
+.card{display:block;text-decoration:none;color:inherit;position:relative;overflow:hidden;
+ padding:22px 20px 20px;border-radius:16px;border:1px solid rgba(110,160,255,.18);
+ background:linear-gradient(160deg,rgba(20,28,46,.92),rgba(10,14,24,.92));
+ transition:transform .18s,border-color .18s,box-shadow .18s}
+.card:hover{transform:translateY(-4px);border-color:rgba(110,200,255,.55);
+ box-shadow:0 18px 40px rgba(0,0,0,.6),0 0 26px rgba(60,180,255,.18)}
+.card .ic{font-size:30px;line-height:1}
+.card h2{margin:12px 0 6px;font-size:17px;letter-spacing:1px;color:#d8e9ff}
+.card p{font-size:12.5px;line-height:1.75;color:#8195b0;min-height:44px}
+.card .tags{margin-top:12px;display:flex;gap:6px;flex-wrap:wrap}
+.card .tags span{font-size:10.5px;padding:3px 8px;border-radius:20px;
+ background:rgba(90,180,255,.1);color:#79c6f5;border:1px solid rgba(90,180,255,.2)}
+.card .go{position:absolute;right:18px;top:20px;font-size:12px;color:#4d7fa8;transition:.18s}
+.aiRow{margin-top:10px}
+.aiBtn{display:inline-block;padding:6px 12px;border-radius:6px;font-size:11.5px;
+ background:rgba(47,124,246,.16);border:1px solid rgba(47,124,246,.5);color:#9dc9ff;cursor:pointer}
+.aiBtn:hover{background:rgba(47,124,246,.3);color:#fff}
+.card:hover .go{color:#7ef0e4;transform:translateX(3px)}
+.secTtl{margin:38px 0 16px;display:flex;align-items:center;gap:14px;font-size:13px;letter-spacing:3px;color:#5d7695}
+.secTtl:after{content:'';flex:1;height:1px;background:linear-gradient(90deg,rgba(110,160,255,.35),transparent)}
+.card.three{border-color:rgba(180,120,255,.28);
+ background:linear-gradient(160deg,rgba(26,22,44,.94),rgba(12,10,20,.94))}
+.card.three:hover{border-color:rgba(200,150,255,.6);box-shadow:0 18px 40px rgba(0,0,0,.6),0 0 26px rgba(180,120,255,.22)}
+footer{margin-top:32px;text-align:center;font-size:11.5px;color:#42546e;letter-spacing:1px;line-height:2}
+kbd{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);
+ border-radius:5px;padding:1px 6px;font-size:10.5px;color:#9fb6d4}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>小游戏合集</h1>
+  <div class="sub">三十个自己写的小游戏 · 纯前端 · 双击即玩 · 其中八个是真 3D</div>
+  <div class="grid">
+
+    <a class="card" href="mine-3d/index.html">
+      <div class="go">进入 →</div>
+      <div class="ic">🏮</div>
+      <h2>矿井深处 3D</h2>
+      <p>能走路的3D矿洞。从地面走下去，工具箱里捡镐子和手电，敲十下塌一整面墙。洞里没灯，只有你手里那支；商人会说人话（glm-4-flash），一句一停按 E 接，聊到他心里发凉。卖护身符保命，突脸会替你碎一个。</p>
+      <div class="tags"><span>3D</span><span>可走动</span><span>像素</span><span>恐怖</span><span>AI 商人</span></div>
+      <div class="aiRow"><span class="aiBtn" onclick="event.preventDefault();event.stopPropagation();aiGo(this)">🤖 AI 商人 · 一键进（先起服务）</span></div>
+    </a>
+
+    <a class="card" href="snake-arena/index.html">
+      <div class="go">进入 →</div>
+      <div class="ic">🐍</div>
+      <h2>贪吃蛇大作战</h2>
+      <p>手机味十足的干巴巴转弯，一格一格硬转角。场上有 AI 蛇乱窜，它们撞上你的身体就当场暴毙，尸体全变成食物让你吃。</p>
+      <div class="tags"><span>贪吃蛇</span><span>AI 蛇</span><span>成长</span></div>
+    </a>
+
+    <a class="card" href="drift-racer/index.html">
+      <div class="go">进入 →</div>
+      <div class="ic">🏎️</div>
+      <h2>马赛克漂移 3D</h2>
+      <p>原生 WebGL 手写引擎，低分辨率渲染再放大，纯正马赛克画质。椭圆赛道 8 个门，手刹甩尾刷漂移分。</p>
+      <div class="tags"><span>3D</span><span>漂移</span><span>马赛克</span></div>
+    </a>
+
+    <a class="card" href="pancake-stall/index.html">
+      <div class="go">进入 →</div>
+      <div class="ic">🥞</div>
+      <h2>煎饼摊</h2>
+      <p>摊面糊、打蛋、看火候、按订单加料。四关全对才是完美出餐，天数越高火候越快。</p>
+      <div class="tags"><span>经营</span><span>手速</span><span>节奏</span></div>
+    </a>
+
+    <a class="card" href="neon-runner/index.html">
+      <div class="go">进入 →</div>
+      <div class="ic">🏃</div>
+      <h2>霓虹跑酷</h2>
+      <p>无限奔跑，红方块和尖刺要跳过，青色平台可以踩，追着光球加分。越跑越快。</p>
+      <div class="tags"><span>跑酷</span><span>反应</span><span>二段跳</span></div>
+    </a>
+
+    <a class="card" href="block-miner/index.html">
+      <div class="go">进入 →</div>
+      <div class="ic">⛏️</div>
+      <h2>方块挖矿</h2>
+      <p>2D 沙盒挖掘。左键挖、右键放，越深越有金子和钻石。目标：挖满 8 颗钻石。</p>
+      <div class="tags"><span>沙盒</span><span>挖掘</span><span>探索</span></div>
+    </a>
+
+    <a class="card" href="arena-shooter/index.html">
+      <div class="go">进入 →</div>
+      <div class="ic">🎯</div>
+      <h2>霓虹竞技场</h2>
+      <p>俯视角射击，四面来敌。WASD 走位、鼠标瞄准射击、Shift 冲刺。一波比一波密。</p>
+      <div class="tags"><span>射击</span><span>走位</span><span>波次</span></div>
+    </a>
+
+    <a class="card" href="neon-breakout/index.html">
+      <div class="go">进入 →</div>
+      <div class="ic">🧱</div>
+      <h2>霓虹弹球</h2>
+      <p>打砖块，带道具掉落：加宽挡板、减速、多球、加命。连击越高分越多，通关自动进下一关。</p>
+      <div class="tags"><span>打砖块</span><span>道具</span><span>连击</span></div>
+    </a>
+
+  </div>
+  <div class="secTtl">真 3D · 八个</div>
+  <div class="grid">
+
+    <a class="card three" href="extra/bike.html">
+      <div class="go">进入 →</div><div class="ic">🚵</div>
+      <h2>自行车模拟器</h2>
+      <p>山地车 / 公路车两条道，前叉和后胆真的会压下去再弹回来。冲土包、下石头、飞跳台，撞狠了掉链子、扎胎、圈歪、刹车进泥——停下来按住 R 现场修。只有极重的一摔才会断车架，断了这趟就结束。</p>
+      <div class="tags"><span>3D</span><span>悬挂</span><span>损件</span><span>现场修</span></div>
+    </a>
+
+    <a class="card three" href="extra/skate.html">
+      <div class="go">进入 →</div><div class="ic">🛹</div>
+      <h2>滑板公园 3D</h2>
+      <p>五条斜坡加一个台子，冲上去飞起来。空中 A/D 转体，落地角度太歪就摔。转得越多分越高，滞空也计分。</p>
+      <div class="tags"><span>3D</span><span>腾空</span><span>转体</span></div>
+    </a>
+
+    <a class="card three" href="extra/hoop.html">
+      <div class="go">进入 →</div><div class="ic">🏀</div>
+      <h2>投篮机 3D</h2>
+      <p>十次机会，按住空格蓄力松手出手。球会真的磕框、砸板、弹回来。空心球双倍，连中还有加成。</p>
+      <div class="tags"><span>3D</span><span>手感</span><span>连中</span></div>
+    </a>
+
+    <a class="card three" href="extra/bowling.html">
+      <div class="go">进入 →</div><div class="ic">🎳</div>
+      <h2>保龄球 3D</h2>
+      <p>标准十瓶三角阵，蓄力出球、Q/E 加侧旋。瓶会连锁倒，倒几个算几个，十球一局。</p>
+      <div class="tags"><span>3D</span><span>物理</span><span>连锁</span></div>
+    </a>
+
+    <a class="card three" href="extra/marble.html">
+      <div class="go">进入 →</div><div class="ic">🔮</div>
+      <h2>滚球迷宫 3D</h2>
+      <p>倾斜整块石板让钢珠滚，绕过黑洞滚进绿洞。六关，掉洞就重来本关，越往后洞越密。</p>
+      <div class="tags"><span>3D</span><span>平衡</span><span>六关</span></div>
+    </a>
+
+    <a class="card three" href="extra/floor13.html">
+      <div class="go">进入 →</div><div class="ic">🚪</div>
+      <h2>13 楼</h2>
+      <p>0 层走廊，公告写着“电梯损坏只能走楼梯”，一侧 8 间房（门边各有窗），尽头楼梯上 1 层。1 层起每层找异常：没异常就往前走，有异常就原路退回入口。判断对了上一层，错了打回 0 层重爬，到 13 楼结束。25 种异常（公告改字、照片花屏、窗里人影、尽头无头女孩…），90 年代楼道装饰，全部 4K 贴图 + 真模型。</p>
+      <div class="tags"><span>3D</span><span>找异常</span><span>恐怖</span><span>4K 贴图</span></div>
+    </a>
+
+    <a class="card three" href="taipei/index.html">
+      <div class="go">进入 →</div><div class="ic">🚇</div>
+      <h2>台北車站 BL12 · 板南線月台漫遊</h2>
+      <p>第一人称走进台北车站 B3 板南线 3/4 月台，跟候车人群一起等车；末班车后的空月台可以掏出手机开手电筒闲逛。已把 ES 模块改成经典脚本（主程序 + 手机 App 模块），贴图/模型/语音/歌曲内联进 localdata 数据脚本按需加载，<b>直接双击即可离线打开，不用起本地服务</b>（原 127.0.0.1:8788 服务模式也依旧可用）。</p>
+      <div class="tags"><span>3D</span><span>离线镜像</span><span>第一人称</span><span>台北捷运</span></div>
+      <div class="aiRow"><span class="aiBtn" onclick="event.preventDefault();event.stopPropagation();tpeGo(this)">🚇 直接打开（免服务 · 双击 index.html 也行）</span></div>
+    </a>
+
+    <a class="card three" href="extra/55man/index.html">
+      <div class="go">进入 →</div><div class="ic">🧋</div>
+      <h2>55男 · 一人手搖飲生存模擬器</h2>
+      <p>第一人称 3D 手摇饮店打工：拉铁门、煮珍珠、封膜、摇杯、应付一长串排队客人，理智值会被磨到报警。整站全量镜像到本地（Three.js + Rapier 物理 WASM + 贴图/bmesh 数据 + 繁中/英/日/韩四套语音共 1120 条 mp3），已把 ES 模块改成经典脚本并把资源内联，<b>直接双击即可离线打开，不用起本地服务</b>（本地服务 127.0.0.1:8790 也依旧可用）。</p>
+      <div class="tags"><span>3D</span><span>离线镜像</span><span>第一人称</span><span>模拟经营</span></div>
+      <div class="aiRow"><span class="aiBtn" onclick="event.preventDefault();event.stopPropagation();m55Go(this)">🧋 直接打开（免服务 · 双击 index.html 也行）</span></div>
+    </a>
+
+  </div>
+
+  <div class="secTtl">随手就能玩 · 十五个</div>
+  <div class="grid">
+
+    <a class="card" href="extra/2048.html">
+      <div class="go">进入 →</div><div class="ic">🔢</div>
+      <h2>2048</h2>
+      <p>老规矩，四个方向合数字。支持键盘和手机滑动，最高分存在本地。</p>
+      <div class="tags"><span>数字</span><span>滑动</span></div>
+    </a>
+
+    <a class="card" href="extra/tetris.html">
+      <div class="go">进入 →</div><div class="ic">🧊</div>
+      <h2>俄罗斯方块</h2>
+      <p>七种块、幽灵落点、等级加速。消行越多等级越高，最难的时候一格一格往下掉。</p>
+      <div class="tags"><span>方块</span><span>节奏</span></div>
+    </a>
+
+    <a class="card" href="extra/minesweeper.html">
+      <div class="go">进入 →</div><div class="ic">💣</div>
+      <h2>扫雷</h2>
+      <p>9×9 十颗雷，第一次点必定不炸。右键或长按插旗，数字颜色分得清。</p>
+      <div class="tags"><span>推理</span><span>经典</span></div>
+    </a>
+
+    <a class="card" href="extra/gomoku.html">
+      <div class="go">进入 →</div><div class="ic">⚫</div>
+      <h2>五子棋</h2>
+      <p>15×15，AI 会做活三也会堵你。能选执黑先手或执白后手，木头棋盘手绘棋子。</p>
+      <div class="tags"><span>棋类</span><span>AI</span></div>
+    </a>
+
+    <a class="card" href="extra/whack.html">
+      <div class="go">进入 →</div><div class="ic">🔨</div>
+      <h2>打地鼠</h2>
+      <p>三十秒，九洞。金鼠加分，炸弹扣分还断连击，越打冒得越快。</p>
+      <div class="tags"><span>手速</span><span>连击</span></div>
+    </a>
+
+    <a class="card" href="extra/reaction.html">
+      <div class="go">进入 →</div><div class="ic">⚡</div>
+      <h2>反应速度</h2>
+      <p>变绿就点，抢跑算犯规。记最近八次和平均，看看今天手感。</p>
+      <div class="tags"><span>反应</span><span>测试</span></div>
+    </a>
+
+    <a class="card" href="extra/memory.html">
+      <div class="go">进入 →</div><div class="ic">🃏</div>
+      <h2>记忆翻牌</h2>
+      <p>八对图案，翻错会扣回去。步数和时间都记，牌是真的 3D 翻转。</p>
+      <div class="tags"><span>记忆</span><span>翻牌</span></div>
+    </a>
+
+    <a class="card" href="extra/shooter.html">
+      <div class="go">进入 →</div><div class="ic">✈️</div>
+      <h2>打飞机</h2>
+      <p>自动开火，躲弹幕。吃分升级火力，被撞掉一级还掉一条命。</p>
+      <div class="tags"><span>弹幕</span><span>射击</span></div>
+    </a>
+
+    <a class="card" href="extra/sokoban.html">
+      <div class="go">进入 →</div><div class="ic">📦</div>
+      <h2>推箱子</h2>
+      <p>五关，箱子进黄点才算。Z 撤销、R 重来，第五关是个十字阵。</p>
+      <div class="tags"><span>解谜</span><span>五关</span></div>
+    </a>
+
+    <a class="card" href="extra/slide15.html">
+      <div class="go">进入 →</div><div class="ic">🔀</div>
+      <h2>数字华容道</h2>
+      <p>4×4 滑块，洗牌保证有解。排好的数字会自己变绿，点或方向键都行。</p>
+      <div class="tags"><span>滑块</span><span>手速</span></div>
+    </a>
+
+    <a class="card" href="extra/typing.html">
+      <div class="go">进入 →</div><div class="ic">⌨️</div>
+      <h2>打字保卫战</h2>
+      <p>单词从上往下掉，打完整就炸掉它。漏十个结束，越长分越高。</p>
+      <div class="tags"><span>打字</span><span>节奏</span></div>
+    </a>
+
+    <a class="card" href="extra/pong.html">
+      <div class="go">进入 →</div><div class="ic">🏓</div>
+      <h2>乒乓对打</h2>
+      <p>跟电脑打到七分。球越打越快，拍子碰的角度会改变球的走向。</p>
+      <div class="tags"><span>对打</span><span>AI</span></div>
+    </a>
+
+    <a class="card" href="extra/maze.html">
+      <div class="go">进入 →</div><div class="ic">🧭</div>
+      <h2>走迷宫</h2>
+      <p>每次生成新的，越玩越大，最大 15×15。步数和时间都算，走到右上角绿门过关。</p>
+      <div class="tags"><span>迷宫</span><span>生成</span></div>
+    </a>
+
+    <a class="card" href="extra/flappy.html">
+      <div class="go">进入 →</div><div class="ic">🐤</div>
+      <h2>洞穴飞行</h2>
+      <p>空格振翅，穿洞隙。缝隙越来越窄，撞了就重来，最高分存在本地。</p>
+      <div class="tags"><span>一命</span><span>手速</span></div>
+    </a>
+
+    <a class="card" href="extra/tower.html">
+      <div class="go">进入 →</div><div class="ic">🏰</div>
+      <h2>矿区塔防</h2>
+      <p>六个槽位，六十块一座塔，八十块升一级。虫一波比一波多，守住二十点血。</p>
+      <div class="tags"><span>塔防</span><span>波次</span></div>
+    </a>
+
+  </div>
+  <footer>
+    操作：<kbd>WASD</kbd> / <kbd>方向键</kbd> 移动 &nbsp;·&nbsp; <kbd>空格</kbd> 跳 &nbsp;·&nbsp; <kbd>鼠标</kbd> 瞄准 / 涂抹<br>
+    无需联网、无外部依赖，断网也能玩
+  </footer>
+</div>
+<script>
+function aiGo(el){
+  var im = new Image(), done = false;
+  el.textContent = '正在找本地服务…';
+  var back = function(){ el.textContent = '🤖 AI 商人 · 一键进（先起服务）'; };
+  im.onload = function(){
+    if(done) return; done = true;
+    location.href = 'http://127.0.0.1:8777/';
+  };
+  im.onerror = function(){
+    if(done) return; done = true; back();
+    alert('本地服务没起，浏览器打不开它。\n\n双击「小游戏合集」文件夹里的【启动（AI商人）.hta】——\n它会自己把服务和游戏拉起来。\n里边还有个「开机自动起服务」，点一次，以后开机就在后台跑，这个按钮随时能直接进。');
+  };
+  im.src = 'http://127.0.0.1:8777/img/soft1.jpg?t=' + Date.now();
+  setTimeout(function(){ if(!done){ done = true; location.href = 'http://127.0.0.1:8777/'; } }, 4000);
+}
+function tpeGo(el){
+  location.href = 'taipei/index.html';
+}
+function m55Go(el){
+    location.href = 'extra/55man/index.html';
+  }
+</script>
+</body>
+</html>

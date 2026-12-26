@@ -1,0 +1,217 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>保龄球 3D · 小游戏合集</title><style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#080b11;color:#e8f0ff;font-family:"Microsoft YaHei",system-ui,sans-serif;user-select:none}
+canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;font-size:12.5px}
+#sc{position:absolute;left:18px;top:16px;background:rgba(8,12,18,.72);border:1px solid #263242;border-radius:10px;padding:9px 16px}
+#sc b{color:#7ef0e4;font-size:20px}
+#tip{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);color:#7b8ea6;letter-spacing:1px;text-align:center;line-height:1.9}
+#pw{position:fixed;left:50%;bottom:74px;width:220px;height:12px;transform:translateX(-50%);
+border-radius:8px;background:rgba(8,12,18,.8);border:1px solid #263242;overflow:hidden}
+#pw i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#3fd6a0,#ffd479,#ff7a5b);width:0}
+#menu{position:fixed;inset:0;background:rgba(5,8,12,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:9}
+#menu h1{font-size:24px;letter-spacing:5px;color:#9de8ff}
+#menu p{font-size:12.5px;color:#7b8ea6;line-height:2;text-align:center}
+.btn{font-family:inherit;font-size:14px;padding:11px 30px;border-radius:10px;border:1px solid #33506b;background:#16232f;color:#9de8ff;cursor:pointer;letter-spacing:2px}
+.btn:hover{background:#1f3346;color:#fff}
+</style></head><body>
+<div id="hud">
+  <div id="sc">第 <b id="fr">1</b> 球 · 总分 <b id="s">0</b> · 本球瓶 <b id="pn">10</b></div>
+  <div id="pw"><i id="pwi"></i></div>
+  <div id="tip">A/D 瞄准 · 按住空格蓄力松手出球 · Q/E 加侧旋</div>
+</div>
+<div id="menu"><h1>保 龄 球 3D</h1><p>十球一局，尽量全中<br>上球道别乱甩，出界算零</p>
+<button class="btn" onclick="startGame()">开始</button></div>
+<script src="../mine-3d/lib/three.min.js"></script>
+<script>
+var scene,camera,renderer,clock=new THREE.Clock();
+var ball,pins=[],frame=1,score=0,pinsThisBall=10;
+var state='aim',aim=0,power=0,charging=false,spin=0;
+var B={x:0,z:0,y:0.15,vx:0,vz:0,vy:0,alive:false};
+var LANE_W=1.06,PIN_Z=-18,HEAD_Z=-16.8;
+var keys={};
+document.addEventListener('keydown',function(e){
+  keys[e.key.toLowerCase()]=true;
+  if(e.key===' '){e.preventDefault();if(state==='aim'&&frame<=10)charging=true}
+});
+document.addEventListener('keyup',function(e){
+  keys[e.key.toLowerCase()]=false;
+  if(e.key===' '&&charging){charging=false;roll()}
+});
+function mat(c,r,m){return new THREE.MeshStandardMaterial({color:c,roughness:r===undefined?.85:r,metalness:m||0})}
+function startGame(){
+  document.getElementById('menu').style.display='none';
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x080b11);
+  scene.fog=new THREE.Fog(0x080b11,32,72);
+  camera=new THREE.PerspectiveCamera(56,innerWidth/innerHeight,0.05,160);
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(innerWidth,innerHeight);
+  document.body.appendChild(renderer.domElement);
+  scene.add(new THREE.HemisphereLight(0x9fc6ff,0x0a0d12,1.15));
+  var s1=new THREE.DirectionalLight(0xffffff,1.0);s1.position.set(0,14,6);scene.add(s1);
+  var s2=new THREE.PointLight(0x88ccff,1.6,40);s2.position.set(0,6,-18);scene.add(s2);
+  // 地面
+  var floor=new THREE.Mesh(new THREE.PlaneGeometry(40,60),mat(0x121821,0.98));
+  floor.rotation.x=-Math.PI/2;floor.position.z=-14;scene.add(floor);
+  // 球道
+  var lane=new THREE.Mesh(new THREE.PlaneGeometry(LANE_W,26),mat(0xb08a52,0.75,0.05));
+  lane.rotation.x=-Math.PI/2;lane.position.set(0,0.01,-12);scene.add(lane);
+  // 边沟
+  [-1,1].forEach(function(s){
+    var gutter=new THREE.Mesh(new THREE.BoxGeometry(0.32,0.16,26),mat(0x1b2530,0.9));
+    gutter.position.set(s*(LANE_W/2+0.16),-0.05,-12);scene.add(gutter);
+  });
+  // 犯规线 & 箭头
+  for(var a=-2;a<=2;a++){
+    var arr=new THREE.Mesh(new THREE.ConeGeometry(0.05,0.12,3),mat(0x6a4a22,1));
+    arr.rotation.x=-Math.PI/2;arr.position.set(a*0.2,0.02,-3.2);scene.add(arr);
+  }
+  // 球
+  ball=new THREE.Mesh(new THREE.SphereGeometry(0.108,18,14),mat(0x1d2a3d,0.35,0.6));
+  ball.position.set(0,0.115,0.4);scene.add(ball);
+  for(var h=0;h<3;h++){
+    var hole=new THREE.Mesh(new THREE.SphereGeometry(0.021,8,6),mat(0x05070a,0.9));
+    hole.position.set(Math.cos(h*2.1)*0.045,0.075,Math.sin(h*2.1)*0.045);ball.add(hole);
+  }
+  makePins();
+  window.addEventListener('resize',function(){
+    camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);
+  });
+  clock.start();tick();
+}
+function makePins(){
+  pins.forEach(function(p){scene.remove(p.mesh)});
+  pins=[];
+  var rows=[[-16.8,1],[-17.35,2],[-17.9,3],[-18.45,4]];
+  rows.forEach(function(r,ri){
+    var n=r[1],z=r[0];
+    for(var i=0;i<n;i++){
+      var x=(i-(n-1)/2)*0.30;
+      var g=new THREE.Group();
+      var body=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.075,0.38,12),mat(0xf2f6fb,0.55,0.05));
+      body.position.y=0.19;g.add(body);
+      var neck=new THREE.Mesh(new THREE.CylinderGeometry(0.032,0.045,0.1,12),mat(0xf2f6fb,0.55));
+      neck.position.y=0.42;g.add(neck);
+      var head=new THREE.Mesh(new THREE.SphereGeometry(0.042,12,10),mat(0xf2f6fb,0.55));
+      head.position.y=0.47;g.add(head);
+      var stripe=new THREE.Mesh(new THREE.CylinderGeometry(0.0455,0.047,0.02,12),mat(0xd0553a,0.7));
+      stripe.position.y=0.31;g.add(stripe);
+      g.position.set(x*1.0,0,z+(ri===0?0:0));
+      g.userData={x:x,z:z,down:false,vy:0,vx:0,vz:0,spin:0,rot:0};
+      scene.add(g);pins.push({mesh:g});
+    }
+  });
+}
+function roll(){
+  var pw=Math.max(0.25,power);
+  power=0;document.getElementById('pwi').style.width='0%';
+  B.x=aim*0.6;B.z=0.4;B.alive=true;state='roll';
+  B.vz=-(7+pw*9);
+  B.vx=aim*0.35+spin*0.9;
+}
+function tick(){
+  requestAnimationFrame(tick);
+  var dt=Math.min(0.045,clock.getDelta());
+  if(!scene)return;
+  if(state==='aim'){
+    if(keys['a'])aim-=dt*1.1;
+    if(keys['d'])aim+=dt*1.1;
+    aim=Math.max(-1,Math.min(1,aim));
+    if(keys['q'])spin=Math.max(-1,spin-dt*0.9);
+    if(keys['e'])spin=Math.min(1,spin+dt*0.9);
+    if(charging){
+      power=Math.min(1,power+dt*0.75);
+      document.getElementById('pwi').style.width=(power*100)+'%';
+    }
+    ball.position.set(aim*0.6,0.115,0.4);
+    ball.rotation.y+=dt*0.3;
+  }else if(state==='roll'){
+    B.x+=B.vx*dt;B.z+=B.vz*dt;
+    B.vz*=0.997;
+    // 侧旋慢慢生效
+    B.vx+=spin*dt*0.55;
+    ball.position.set(B.x,0.108,B.z);
+    ball.rotation.x-=B.vz*dt*1.6;
+    ball.rotation.y+=B.vx*dt*1.2;
+    // 沟里
+    if(Math.abs(B.x)>LANE_W/2){
+      B.x=Math.sign(B.x)*(LANE_W/2);
+      B.vx*=-0.2;
+    }
+    // 撞瓶
+    pins.forEach(function(p){
+      var u=p.mesh.userData;
+      if(u.down)return;
+      var d=Math.hypot(p.mesh.position.x-B.x,p.mesh.position.z-B.z);
+      if(d<0.20){
+        u.down=true;u.vy=1.4;u.spin=(Math.random()-0.5)*7;
+        u.vx=(p.mesh.position.x-B.x)*3.4+(Math.random()-0.5);
+        u.vz=-1.6-Math.random()*2.2;
+        // 连锁
+        pins.forEach(function(q){
+          if(q===p||q.mesh.userData.down)return;
+          var dd=Math.hypot(q.mesh.position.x-p.mesh.position.x,q.mesh.position.z-p.mesh.position.z);
+          if(dd<0.34){
+            q.mesh.userData.down=true;q.mesh.userData.vy=1.1;
+            q.mesh.userData.spin=(Math.random()-0.5)*6;
+            q.mesh.userData.vx=(Math.random()-0.5)*2.6;
+            q.mesh.userData.vz=-1.2-Math.random()*1.6;
+          }
+        });
+      }
+    });
+    if(B.z<-19.6||B.vz>-0.3){
+      endBall();
+    }
+  }
+  // 瓶的倒下动画
+  pins.forEach(function(p){
+    var u=p.mesh.userData;
+    if(u.down){
+      u.rot=Math.min(Math.PI/2,u.rot+dt*5.5);
+      p.mesh.rotation.x=-u.rot;
+      p.mesh.rotation.z+=u.spin*dt;
+      p.mesh.position.x+=u.vx*dt;
+      p.mesh.position.z+=u.vz*dt;
+      u.vx*=0.94;u.vz*=0.94;
+      p.mesh.position.y=Math.max(0.02,p.mesh.position.y-0.1*dt);
+    }
+  });
+  // 相机
+  if(state==='aim'){
+    camera.position.lerp(new THREE.Vector3(0,1.35,3.1),Math.min(1,dt*3));
+    camera.lookAt(0,0.5,-8);
+  }else{
+    camera.position.lerp(new THREE.Vector3(B.x*0.35,1.05,B.z+2.6),Math.min(1,dt*2.6));
+    camera.lookAt(B.x*0.2,0.35,B.z-4);
+  }
+  renderer.render(scene,camera);
+}
+function endBall(){
+  state='wait';
+  var down=pins.filter(function(p){return p.mesh.userData.down}).length;
+  if(down>=10)score+=30;
+  else score+=down*3+(down>=8?6:0);
+  document.getElementById('s').textContent=score;
+  document.getElementById('pn').textContent=10-down;
+  document.getElementById('fr').textContent=Math.min(10,frame+1);
+  setTimeout(function(){
+    frame++;
+    B.x=0;B.z=0.4;B.vx=0;B.vz=0;B.alive=false;
+    if(frame>10){
+      alert('十个球打完 · 总分 '+score);
+      location.reload();return;
+    }
+    // 没全中就留着倒的瓶，全中就重摆
+    if(down<10){
+      // 简化：每球都重摆
+    }
+    makePins();
+    state='aim';aim=0;spin=0;power=0;
+    document.getElementById('pwi').style.width='0%';
+  },900);
+}
+</script></body></html>

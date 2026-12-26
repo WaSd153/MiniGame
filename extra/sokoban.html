@@ -1,0 +1,96 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>推箱子 · 小游戏合集</title><style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{min-height:100vh;background:#0a0d13;color:#e6eeff;font-family:"Microsoft YaHei",system-ui,sans-serif;
+display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;user-select:none;
+background-image:radial-gradient(55% 45% at 50% 0%,rgba(120,180,255,.13),transparent 70%)}
+h1{font-size:18px;letter-spacing:4px;color:#9dc9ff}
+.bar{display:flex;gap:18px;font-size:12.5px;color:#8b9cb8;align-items:center}
+.bar b{color:#ffd479}
+button{font-family:inherit;font-size:12px;padding:6px 12px;border-radius:7px;border:1px solid #33415c;
+background:#161f30;color:#9dc9ff;cursor:pointer}
+button:hover{background:#202c42;color:#fff}
+#g{display:grid;gap:2px;background:#141b27;padding:10px;border-radius:10px;border:2px solid #26313f}
+.t{width:36px;height:36px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:19px;position:relative}
+.wall{background:#2a3344;box-shadow:inset 0 -3px 0 rgba(0,0,0,.35)}
+.floor{background:#101822}
+.box{background:linear-gradient(160deg,#8a6a3a,#a97f42);border-radius:5px;box-shadow:inset 0 0 0 3px rgba(0,0,0,.22)}
+.box.ok{background:linear-gradient(160deg,#2f7a52,#3ea06a);box-shadow:inset 0 0 0 3px rgba(0,0,0,.2),0 0 12px rgba(90,255,160,.3)}
+.goal:after{content:'';width:12px;height:12px;border-radius:50%;background:rgba(255,200,90,.55);position:absolute}
+.pl{background:#7ec8ff;border-radius:50%;box-shadow:inset 0 0 0 4px #101822,0 0 12px rgba(126,200,255,.5)}
+</style></head><body>
+<h1>推 箱 子</h1>
+<div class="bar"><span>第 <b id="lv">1</b> 关</span><span>步数 <b id="mv">0</b></span>
+<button onclick="undo()">撤销 Z</button><button onclick="loadLevel(0)">重来 R</button></div>
+<div id="g"></div>
+<div style="font-size:11.5px;color:#5c718c">方向键/WASD 推 · 箱子进黄点即完成</div>
+<script>
+var LEVELS=[
+ ['#######','#     #','# .$@ #','#     #','#######'],
+ ['########','#      #','# .$   #','#  $   #','#   @  #','########'],
+ ['#########','#       #','#  . .  #','#  $ $  #','#   @   #','#       #','#########'],
+ ['##########','#        #','#  . . . #','#  $ $ $ #','#   @    #','#        #','##########'],
+ ['##########','#        #','# . . .  #','# $ $ $  #','#    @   #','#        #','##########']
+];
+var grid=[],pr=0,pc=0,moves=0,hist=[],lv=0,el=document.getElementById('g');
+function loadLevel(i){
+  lv=i%LEVELS.length;
+  var L=LEVELS[lv];
+  grid=L.map(function(r){return r.split('')});
+  for(var r=0;r<grid.length;r++)for(var c=0;c<grid[r].length;c++)
+    if(grid[r][c]==='@'||grid[r][c]==='+'){pr=r;pc=c}
+  moves=0;hist=[];draw();
+  document.getElementById('lv').textContent=(lv+1);
+}
+function at(r,c){if(r<0||r>=grid.length)return '#';var row=grid[r];if(c<0||c>=row.length)return '#';return row[c]}
+function set(r,c,v){grid[r][c]=v}
+function draw(){
+  el.style.gridTemplateColumns='repeat('+grid[0].length+',36px)';
+  el.innerHTML='';
+  var done=0,total=0;
+  for(var r=0;r<grid.length;r++)for(var c=0;c<grid[r].length;c++){
+    var ch=grid[r][c],cls='t ',txt='';
+    if(ch==='#')cls+='wall';
+    else cls+='floor';
+    if(ch==='.'||ch==='*'||ch==='+')cls+=' goal';
+    if(ch==='$'||ch==='*'){cls+=' box';if(at(r,c)==='*')cls+=' ok'}
+    if(ch==='@'||ch==='+')cls+=' pl';
+    if(ch==='*'||ch==='.')total++;
+    if(ch==='*')done++;
+    var d=document.createElement('div');d.className=cls;el.appendChild(d);
+  }
+  document.getElementById('mv').textContent=moves;
+  if(done===total&&total>0){
+    setTimeout(function(){
+      if(lv+1<LEVELS.length){alert('过了 · 下一关');loadLevel(lv+1)}
+      else{alert('五关全通！');loadLevel(0)}
+    },260);
+  }
+}
+function move(dr,dc){
+  var nr=pr+dr,nc=pc+dc,t=at(nr,nc);
+  if(t==='#')return;
+  hist.push({p:[pr,pc],grid:grid.map(function(r){return r.slice()})});
+  if(hist.length>200)hist.shift();
+  if(t==='$'||t==='*'){
+    var br=nr+dr,bc=nc+dc,bt=at(br,bc);
+    if(bt==='#'||bt==='$'||bt==='*'){hist.pop();return}
+    if(bt==='.')set(br,bc,'*');else set(br,bc,'$');
+  }
+  if(t==='.'||t==='*')set(nr,nc,'+');else set(nr,nc,'@');
+  if(grid[pr][pc]==='+')set(pr,pc,'.');else set(pr,pc,' ');
+  pr=nr;pc=nc;moves++;draw();
+}
+function undo(){
+  var h=hist.pop();if(!h)return;
+  grid=h.grid;pr=h.p[0];pc=h.p[1];moves=Math.max(0,moves-1);draw();
+}
+document.addEventListener('keydown',function(e){
+  var k=e.key.toLowerCase();
+  var m={arrowup:[-1,0],w:[-1,0],arrowdown:[1,0],s:[1,0],arrowleft:[0,-1],a:[0,-1],arrowright:[0,1],d:[0,1]}[k];
+  if(m){e.preventDefault();move(m[0],m[1])}
+  if(k==='z')undo();
+  if(k==='r')loadLevel(lv);
+});
+loadLevel(0);
+</script></body></html>

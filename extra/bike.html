@@ -1,0 +1,1223 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>自行车模拟器 · 第一视角 · 自己拧螺丝</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#0d1014;
+  font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#e8eef6;cursor:default;user-select:none}
+canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:5}
+.pnl{position:absolute;background:rgba(10,14,20,.62);border:1px solid rgba(120,190,255,.28);
+  border-radius:12px;padding:9px 12px;backdrop-filter:blur(8px);font-size:12.5px;line-height:1.5}
+#topL{left:14px;top:14px;min-width:150px}
+#topR{right:14px;top:14px;text-align:right}
+#spd{font-size:30px;font-weight:900;letter-spacing:-1px;
+  background:linear-gradient(180deg,#9dd0ff,#3f8cff);-webkit-background-clip:text;background-clip:text;color:transparent}
+#spdU{font-size:11px;opacity:.6;margin-left:2px}
+#parts{position:absolute;left:14px;bottom:14px;display:flex;gap:6px;flex-wrap:wrap;max-width:62vw}
+.chip{font-size:11px;padding:3px 8px;border-radius:8px;border:1px solid rgba(120,190,255,.25);
+  background:rgba(10,14,20,.6);opacity:.45}
+.chip.on{opacity:1;border-color:rgba(120,255,180,.55);color:#a9ffd0}
+.chip.bad{opacity:1;border-color:rgba(255,110,110,.7);color:#ffb3b3;animation:bl .9s infinite}
+@keyframes bl{50%{opacity:.35}}
+#keys{position:absolute;right:14px;bottom:14px;font-size:11.5px;opacity:.75;text-align:right;line-height:1.8}
+kbd{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);border-radius:5px;
+  padding:1px 5px;font-family:inherit;font-size:10.5px}
+#toast{position:fixed;left:50%;top:96px;transform:translateX(-50%);z-index:40;
+  background:rgba(8,12,18,.88);border:1px solid rgba(120,190,255,.35);border-radius:10px;
+  padding:8px 16px;font-size:13px;opacity:0;transition:opacity .25s;white-space:nowrap;max-width:92vw}
+#toast.on{opacity:1}
+#menu{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 40%,rgba(20,40,70,.75),rgba(4,6,10,.95));backdrop-filter:blur(4px)}
+#menu .box{width:min(760px,92vw);background:rgba(9,13,19,.92);border:1px solid rgba(120,190,255,.3);
+  border-radius:18px;padding:24px 26px}
+h1{font-size:23px;letter-spacing:.5px;margin-bottom:4px;
+  background:linear-gradient(90deg,#9dd0ff,#4a92ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{font-size:12.5px;opacity:.6;margin-bottom:16px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{border:1px solid rgba(120,190,255,.26);border-radius:14px;padding:14px;cursor:pointer;
+  background:linear-gradient(160deg,rgba(40,80,140,.22),rgba(10,14,20,.2));transition:.18s}
+.card:hover{border-color:#5aa8ff;transform:translateY(-2px);box-shadow:0 8px 26px rgba(40,120,255,.22)}
+.card b{font-size:15px}
+.card p{font-size:11.5px;opacity:.62;margin-top:5px;line-height:1.5}
+.tip{margin-top:16px;font-size:11.5px;opacity:.62;line-height:1.9}
+/* 车间 */
+#ws{position:fixed;inset:0;z-index:15;display:none;pointer-events:none}
+#ws.on{display:block}
+#wsHud{position:absolute;left:14px;top:14px;background:rgba(10,14,20,.78);
+  border:1px solid rgba(255,190,90,.35);border-radius:12px;padding:10px 14px;font-size:12.5px;line-height:1.75;max-width:56vw}
+#wsHud b{color:#ffcc7a}
+#torq{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);width:min(430px,86vw);
+  background:rgba(10,14,20,.85);border:1px solid rgba(255,190,90,.4);border-radius:12px;padding:10px 14px;display:none}
+#torq.on{display:block}
+#tbar{height:10px;border-radius:6px;background:rgba(255,255,255,.1);margin-top:8px;position:relative;overflow:hidden}
+#tfill{height:100%;width:0%;background:linear-gradient(90deg,#ff9a3c,#ffd76e)}
+#tsafe{position:absolute;top:0;bottom:0;left:60%;width:32%;background:rgba(90,255,160,.26);
+  border-left:1px solid rgba(90,255,160,.7);border-right:1px solid rgba(90,255,160,.7)}
+#torqTxt{font-size:12px;opacity:.88}
+#wsKeys{position:absolute;right:14px;bottom:14px;font-size:11.5px;opacity:.7;text-align:right;line-height:1.8}
+#deadBox{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;
+  flex-direction:column;gap:14px;background:rgba(0,0,0,.86);font-size:20px;font-weight:900;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<div id="hud">
+  <div class="pnl" id="topL">
+    <div><span id="spd">0.0</span><span id="spdU">km/h</span></div>
+    <div style="font-size:11.5px;opacity:.65;margin-top:2px">里程 <span id="dist">0</span> m · <span id="view">第一视角</span></div>
+  </div>
+  <div class="pnl" id="topR">
+    <div style="font-size:11.5px;opacity:.75" id="surf">碎石林道</div>
+    <div style="font-size:11.5px;opacity:.55;margin-top:2px">前叉 <span id="fk">0</span>% · 后胆 <span id="sk">0</span>%</div>
+  </div>
+  <div id="parts"></div>
+  <div id="keys">
+    <kbd>W</kbd>踩 <kbd>S</kbd>刹 <kbd>A</kbd><kbd>D</kbd>压弯 <kbd>空格</kbd>兔跳<br>
+    <kbd>V</kbd>切视角 <kbd>B</kbd>进车间 <kbd>R</kbd>路上快修 <kbd>Esc</kbd>回菜单
+  </div>
+</div>
+<div id="toast"></div>
+
+<div id="menu">
+  <div class="box">
+    <h1>自行车模拟器</h1>
+    <div class="sub">第一人称 · 手真的按在把上 · 前叉后胆真压缩 · 零件自己拧螺丝装</div>
+    <div class="cards">
+      <div class="card" data-mode="mtb">
+        <b>🚵 山地车 · 碎石林道</b>
+        <p>780mm 平把、2.3 宽胎、可压前叉 + 后胆；林道起伏、石头、树。手是掌面朝下握平把。</p>
+      </div>
+      <div class="card" data-mode="road">
+        <b>🚴 公路车 · 柏油公路</b>
+        <p>弯把上把位、25c 光头胎、硬叉无后胆；重心更低、把更窄、手肘内收手腕内旋 90°。</p>
+      </div>
+    </div>
+    <div class="tip">
+      进场先按 <kbd>B</kbd> 进车间：车把扭矩只有 20%，按住左键在螺丝上顺时针画圈拧到 60~88%，不然骑起来发晃。<br>
+      摔了看左下角哪个件变红 —— 进车间逆时针拧开、从台面拿新的、装上去再拧紧。<br>
+      <kbd>V</kbd> 第一/第三人称。地面是真实扫描的沥青与碎石贴图（ambientCG）。
+    </div>
+  </div>
+</div>
+
+<div id="ws">
+  <div id="wsHud">车间<br><span id="wsHint">点车上发光的安装位</span><br>
+    <span id="wsState" style="opacity:.6;font-size:11.5px"></span></div>
+  <div id="torq">
+    <div id="torqTxt">按住左键画圈拧紧 · 0%</div>
+    <div id="tbar"><div id="tsafe"></div><div id="tfill"></div></div>
+  </div>
+  <div id="wsKeys"><kbd>左键</kbd>拿件 / 装件 / 拧螺丝 <kbd>B</kbd>回赛道<br>顺时针 = 拧紧，逆时针 = 松开</div>
+</div>
+<div id="deadBox"><div id="deadTxt"></div>
+  <div style="font-size:13px;font-weight:400;opacity:.7">按 B 进车间把件换掉 · 修好回赛道</div></div>
+
+<script src="assets/tex.js"></script>
+<script src="../mine-3d/lib/three.min.js"></script>
+<script src="../mine-3d/lib/GLTFLoader.js"></script>
+<script src="assets/bike-glb.js"></script>
+<script>
+(function(){
+'use strict';
+var V3 = THREE.Vector3;
+
+/* ================= 车型配置 ================= */
+var CFG = {
+  mtb: {
+    key:'mtb', name:'碎石林道', wheelR:0.35, tireW:0.11,
+    headBotY:0.70, headTopY:0.93, headBotZ:-0.62, headTopZ:-0.585, headAng:24,
+    barY:0.985, barZ:-0.60, gripX:0.345, barType:'flat',
+    shock:true, travel:0.13, maxV:11.5,
+    hipY:1.04, hipZ:0.02, shY:1.44, shZ:-0.30, shX:0.19,
+    headY:1.60, headZ:-0.33, torsoLean:0.55
+  },
+  road: {
+    key:'road', name:'柏油公路', wheelR:0.34, tireW:0.05,
+    headBotY:0.74, headTopY:0.95, headBotZ:-0.60, headTopZ:-0.565, headAng:20,
+    barY:0.955, barZ:-0.585, gripX:0.205, barType:'drop',
+    shock:false, travel:0.03, maxV:14.5,
+    hipY:1.02, hipZ:0.04, shY:1.38, shZ:-0.44, shX:0.175,
+    headY:1.50, headZ:-0.50, torsoLean:0.95
+  }
+};
+var PARTS = ['fork','shock','bar','wheelF','wheelR','chain','brake'];
+var PNAME = {fork:'前叉', shock:'后胆', bar:'车把', wheelF:'前轮', wheelR:'后轮', chain:'链条', brake:'刹车'};
+
+/* ================= 渲染 ================= */
+var renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputEncoding = THREE.sRGBEncoding;
+document.body.insertBefore(renderer.domElement, document.getElementById('hud'));
+
+var scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fb6c8);
+scene.fog = new THREE.Fog(0x9fb6c8, 45, 190);
+var camera = new THREE.PerspectiveCamera(86, innerWidth/innerHeight, 0.04, 500);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.82;
+
+scene.add(new THREE.HemisphereLight(0xcfe3f5, 0x4a3f30, 0.42));
+var sun = new THREE.DirectionalLight(0xffeccc, 0.92); sun.position.set(-25,42,-18); scene.add(sun);
+var fill = new THREE.DirectionalLight(0x88aaff, 0.16); fill.position.set(20,10,25); scene.add(fill);
+
+/* ================= 真实贴图 ================= */
+var TL = new THREE.TextureLoader();
+// file:// 下浏览器禁止读本地图片，贴图以 base64 内嵌（assets/tex.js），退化时用相对路径
+var SRC = (typeof TEXDATA !== 'undefined') ? TEXDATA : {
+  asphalt_c:'assets/asphalt_c.jpg', asphalt_n:'assets/asphalt_n.jpg',
+  gravel_c:'assets/gravel_c.jpg',  gravel_n:'assets/gravel_n.jpg'
+};
+function loadTex(key, srgb){
+  var t = TL.load(SRC[key]);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  if(srgb) t.encoding = THREE.sRGBEncoding;
+  t.anisotropy = 4;
+  return t;
+}
+var TEX = {
+  asphalt_c: loadTex('asphalt_c', true),
+  asphalt_n: loadTex('asphalt_n', false),
+  gravel_c:  loadTex('gravel_c', true),
+  gravel_n:  loadTex('gravel_n', false)
+};
+
+/* ================= 材质 ================= */
+var M = {
+  frame: new THREE.MeshStandardMaterial({color:0x454d58, metalness:.6, roughness:.35}),
+  frame2: new THREE.MeshStandardMaterial({color:0xc2402f, metalness:.45, roughness:.40}),
+  alloy: new THREE.MeshStandardMaterial({color:0xaab3bd, metalness:.9, roughness:.28}),
+  dark: new THREE.MeshStandardMaterial({color:0x23262c, metalness:.5, roughness:.6}),
+  tire: new THREE.MeshStandardMaterial({color:0x26282d, roughness:.95, metalness:.05}),
+  grip: new THREE.MeshStandardMaterial({color:0x1b1d22, roughness:.85}),
+  saddle: new THREE.MeshStandardMaterial({color:0x191b20, roughness:.8}),
+  skin: new THREE.MeshStandardMaterial({color:0xc98f6d, roughness:.75}),
+  glove: new THREE.MeshStandardMaterial({color:0x22262c, roughness:.7}),
+  jersey: new THREE.MeshStandardMaterial({color:0x2f6fd0, roughness:.75}),
+  shorts: new THREE.MeshStandardMaterial({color:0x1a1d24, roughness:.8}),
+  helmet: new THREE.MeshStandardMaterial({color:0xd9e2ec, metalness:.2, roughness:.4}),
+  rotor: new THREE.MeshStandardMaterial({color:0x8f98a3, metalness:1, roughness:.25})
+};
+
+/* ================= 工具 ================= */
+var UP = new V3(0,1,0);
+function cylMesh(r1,r2,h,mat,seg){
+  return new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,seg||12,1), mat);
+}
+function tube(a,b,r,mat,parent){
+  var d = new V3().subVectors(b,a);
+  var len = Math.max(d.length(),1e-4);
+  var m = cylMesh(r,r,len,mat,12);
+  m.position.copy(a).addScaledVector(d,0.5);
+  m.quaternion.setFromUnitVectors(UP, d.clone().normalize());
+  if(parent) parent.add(m);
+  return m;
+}
+function placeLimb(mesh,a,b){
+  var d = new V3().subVectors(b,a);
+  var len = Math.max(d.length(),1e-4);
+  mesh.position.copy(a).addScaledVector(d,0.5);
+  mesh.quaternion.setFromUnitVectors(UP, d.normalize());
+  mesh.scale.set(1,len,1);
+}
+
+/* ================= 车轮 ================= */
+function buildWheel(r, tireW){
+  var g = new THREE.Group();
+  var tire = new THREE.Mesh(new THREE.TorusGeometry(r - tireW*0.45, tireW*0.5, 10, 34), M.tire);
+  tire.rotation.y = Math.PI/2; g.add(tire);
+  var rim = new THREE.Mesh(new THREE.TorusGeometry(r - tireW*0.95, 0.013, 6, 30), M.alloy);
+  rim.rotation.y = Math.PI/2; g.add(rim);
+  var hub = cylMesh(0.028,0.028,0.10,M.alloy,10); hub.rotation.z = Math.PI/2; g.add(hub);
+  var pts = [], n = 24;
+  for(var i=0;i<n;i++){
+    var a = i/n*Math.PI*2, sgn = (i%2)?1:-1;
+    pts.push(0.03*sgn, Math.sin(a)*0.028, Math.cos(a)*0.028);
+    pts.push(0, Math.sin(a)*(r-tireW), Math.cos(a)*(r-tireW));
+  }
+  var sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.Float32BufferAttribute(pts,3));
+  g.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({color:0xb9c2cc, transparent:true, opacity:.85})));
+  var rotor = new THREE.Mesh(new THREE.CylinderGeometry(r*0.42, r*0.42, 0.004, 22), M.rotor);
+  rotor.rotation.z = Math.PI/2; rotor.position.x = 0.045; g.add(rotor);
+  return g;
+}
+
+/* ================= 造车 ================= */
+function buildBike(cfg){
+  var root = new THREE.Group();
+  var B = {root:root, cfg:cfg};
+  var R = cfg.wheelR;
+  var bb = new V3(0, 0.30, 0);
+  var rearAx = new V3(0, R, 0.43);
+  var headBot = new V3(0, cfg.headBotY, cfg.headBotZ);
+  var headTop = new V3(0, cfg.headTopY, cfg.headTopZ);
+  var seatTop = new V3(0, 0.925, 0.115);
+  var ha = cfg.headAng*Math.PI/180;
+  var forkDir = new V3(0, -Math.cos(ha), -Math.sin(ha));
+  var forkLen = (cfg.headBotY - R)/Math.cos(ha);
+  var frontAx = headBot.clone().addScaledVector(forkDir, forkLen);
+  var frameMat = cfg.key==='road' ? M.frame2 : M.frame;
+
+  var frame = new THREE.Group(); root.add(frame);
+  tube(bb, headBot, 0.026, frameMat, frame);
+  tube(bb, seatTop, 0.024, frameMat, frame);
+  tube(seatTop, headTop, 0.021, frameMat, frame);
+  tube(headTop, headBot, 0.030, frameMat, frame);
+  tube(bb, rearAx, 0.016, frameMat, frame);
+  tube(new V3(0,0.86,0.10), rearAx, 0.014, frameMat, frame);
+  var bbShell = cylMesh(0.035,0.035,0.09,M.alloy,12);
+  bbShell.rotation.z = Math.PI/2; bbShell.position.copy(bb); frame.add(bbShell);
+
+  var saddle = new THREE.Group(); saddle.position.set(0,0.955,0.075);
+  var sd = new THREE.Mesh(new THREE.BoxGeometry(0.11,0.035,0.26), M.saddle); sd.position.z = 0.03; saddle.add(sd);
+  var sdTip = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.03,0.12), M.saddle); sdTip.position.set(0,0.002,-0.15); saddle.add(sdTip);
+  root.add(saddle);
+
+  /* 转向组 */
+  var steer = new THREE.Group(); steer.position.copy(headBot); root.add(steer); B.steer = steer;
+  var forkG = new THREE.Group(); steer.add(forkG); B.forkG = forkG;
+  var crown = new THREE.Mesh(new THREE.BoxGeometry(0.15,0.045,0.075), M.dark); forkG.add(crown);
+  var lowers = new THREE.Group(); forkG.add(lowers); B.lowers = lowers;
+  var sideX = cfg.barType==='flat' ? 0.055 : 0.042;
+  var upLen = forkLen*0.55, loLen = forkLen*0.62;
+  [-1,1].forEach(function(s){
+    var st0 = new V3(s*sideX, -0.01, 0);
+    var up = cylMesh(0.017,0.019,upLen,M.alloy,10);
+    up.position.copy(st0).addScaledVector(forkDir, upLen*0.5);
+    up.quaternion.setFromUnitVectors(UP, forkDir.clone().multiplyScalar(-1));
+    forkG.add(up);
+    var lo = cylMesh(0.0205,0.0205,loLen,M.rotor,10);
+    lo.position.copy(st0).addScaledVector(forkDir, upLen*0.9 + loLen*0.5);
+    lo.quaternion.setFromUnitVectors(UP, forkDir.clone().multiplyScalar(-1));
+    lowers.add(lo);
+  });
+  var bridge = new THREE.Mesh(new THREE.BoxGeometry(sideX*2+0.045,0.035,0.05), M.dark);
+  bridge.position.copy(forkDir).multiplyScalar(upLen*0.92).setX(0);
+  lowers.add(bridge);
+
+  var fwPivot = new THREE.Group(); fwPivot.position.copy(frontAx.clone().sub(headBot)); lowers.add(fwPivot);
+  var frontWheel = buildWheel(R, cfg.tireW); fwPivot.add(frontWheel); B.frontWheel = frontWheel;
+  var dropL = new THREE.Mesh(new THREE.BoxGeometry(0.022,0.07,0.03), M.dark); dropL.position.set(-sideX,0.02,0); fwPivot.add(dropL);
+  var dropR = dropL.clone(); dropR.position.x = sideX; fwPivot.add(dropR);
+
+  /* 车把 */
+  var barG = new THREE.Group();
+  barG.position.set(0, cfg.barY - cfg.headBotY, cfg.barZ - cfg.headBotZ);
+  steer.add(barG); B.barG = barG;
+  tube(new V3(0,0,0), barG.position.clone(), 0.018, M.alloy, steer);  // 立管
+  var stemTop = new THREE.Mesh(new THREE.BoxGeometry(0.05,0.035,0.05), M.dark); stemTop.position.copy(barG.position); steer.add(stemTop);
+
+  var grips = {l:new THREE.Object3D(), r:new THREE.Object3D()};
+  var barLen = cfg.barType==='flat' ? 0.40 : 0.20;
+  if(cfg.barType === 'flat'){
+    var bar = cylMesh(0.0125,0.0125, barLen*2, M.dark, 12); bar.rotation.z = Math.PI/2; barG.add(bar);
+    [-1,1].forEach(function(s){
+      var gp = cylMesh(0.019,0.019,0.13,M.grip,10); gp.rotation.z = Math.PI/2;
+      gp.position.set(s*(barLen-0.07),0,0); barG.add(gp);
+      var g = grips[s<0?'l':'r']; g.position.set(s*cfg.gripX, 0.004, 0.002); barG.add(g);
+      var hb = cylMesh(0.009,0.009,0.10,M.alloy,8);
+      hb.position.set(s*(barLen-0.02),0.045,-0.03); hb.rotation.x = -0.5; barG.add(hb);
+    });
+  } else {
+    var top = cylMesh(0.012,0.012, barLen*2, M.dark, 12); top.rotation.z = Math.PI/2; barG.add(top);
+    [-1,1].forEach(function(s){
+      var p0 = new V3(s*barLen,0,0), p1 = new V3(s*(barLen+0.015),-0.002,-0.085), p2 = new V3(s*(barLen+0.01),-0.13,-0.10);
+      tube(p0,p1,0.012,M.dark,barG);
+      tube(p1,p2,0.012,M.dark,barG);
+      var hood = cylMesh(0.016,0.014,0.085,M.grip,10);
+      hood.position.copy(p0).lerp(p1,0.5); hood.position.y += 0.012;
+      hood.quaternion.setFromUnitVectors(UP, new V3(0,0.18,-1).normalize());
+      barG.add(hood);
+      var g = grips[s<0?'l':'r']; g.position.set(s*cfg.gripX, 0.012, -0.055); barG.add(g);
+    });
+  }
+  B.gripRef = grips;
+
+  /* 后轮 + 摇臂 */
+  var rearPivot = new THREE.Group(); rearPivot.position.copy(bb); root.add(rearPivot);
+  var swing = new THREE.Group(); swing.position.set(0, rearAx.y - bb.y, rearAx.z - bb.z);
+  rearPivot.add(swing); B.swing = swing;
+  var rearWheel = buildWheel(R, cfg.tireW); rearWheel.position.copy(bb).multiplyScalar(-1);
+  swing.add(rearWheel); B.rearWheel = rearWheel;
+
+  /* 后胆 */
+  var shockG = new THREE.Group(); root.add(shockG); B.shockG = shockG;
+  if(cfg.shock){
+    var sTop = new V3(0,0.845,0.075), sBot = new V3(0,0.50,0.19);
+    var axis = sTop.clone().sub(sBot).normalize();
+    var body = cylMesh(0.024,0.024,0.16,M.dark,12);
+    body.position.copy(sTop).lerp(sBot,0.32);
+    body.quaternion.setFromUnitVectors(UP, axis);
+    shockG.add(body);
+    var rod = cylMesh(0.013,0.013,0.12,M.rotor,10);
+    rod.position.copy(sTop).lerp(sBot,0.78);
+    rod.quaternion.copy(body.quaternion);
+    shockG.add(rod); B.shockRod = rod; B.shockBody = body;
+    var spring = new THREE.Mesh(new THREE.TorusGeometry(0.033,0.006,6,16), M.alloy);
+    spring.position.copy(sTop).lerp(sBot,0.35);
+    spring.quaternion.copy(body.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(1,0,0), Math.PI/2));
+    shockG.add(spring);
+  }
+
+  /* 传动 */
+  var drive = new THREE.Group(); root.add(drive); B.chainG = drive;
+  var ring = new THREE.Mesh(new THREE.TorusGeometry(0.09,0.008,6,26), M.alloy);
+  ring.position.copy(bb); ring.rotation.y = Math.PI/2; drive.add(ring);
+  var cog = new THREE.Mesh(new THREE.TorusGeometry(0.045,0.006,6,18), M.alloy);
+  cog.position.set(0.045, rearAx.y, rearAx.z); cog.rotation.y = Math.PI/2; drive.add(cog);
+  [[new V3(0.045,bb.y+0.09,bb.z), new V3(0.045,rearAx.y+0.035,rearAx.z-0.03)],
+   [new V3(0.045,bb.y-0.09,bb.z), new V3(0.045,rearAx.y-0.035,rearAx.z-0.03)]].forEach(function(pp){
+    var geo = new THREE.BufferGeometry().setFromPoints([pp[0],pp[1]]);
+    drive.add(new THREE.Line(geo, new THREE.LineBasicMaterial({color:0x9aa3ad})));
+  });
+  var pedalL = new THREE.Mesh(new THREE.BoxGeometry(0.09,0.018,0.055), M.dark);
+  pedalL.position.set(-0.10, bb.y-0.15, bb.z+0.02); drive.add(pedalL);
+  var pedalR = pedalL.clone(); pedalR.position.set(0.10, bb.y+0.15, bb.z-0.02); drive.add(pedalR);
+  B.pedals = {l:pedalL, r:pedalR};
+
+  var cal = new THREE.Mesh(new THREE.BoxGeometry(0.02,0.07,0.05), M.dark);
+  cal.position.copy(frontAx.clone().add(new V3(0.06,0.10,0.0))); root.add(cal);
+
+  root.traverse(function(o){ if(o.isMesh) o.frustumCulled = true; });
+  return B;
+}
+
+/* ============ Blender 导出的整车（GLB 内嵌 base64，可拆件驱动） ============ */
+var MODEL = null, MDL = {}, modelState = {loading:false, ready:false};
+function b64buf(data){
+  var s = data.indexOf(',') >= 0 ? data.slice(data.indexOf(',')+1) : data;
+  var bin = atob(s), n = bin.length, u = new Uint8Array(n);
+  for(var i=0;i<n;i++) u[i] = bin.charCodeAt(i);
+  return u.buffer;
+}
+function loadModel(cb){
+  if(modelState.ready){ if(cb) cb(); return; }
+  if(modelState.loading || !window.BIKE_GLB || !THREE.GLTFLoader) return;
+  modelState.loading = true;
+  var loader = new THREE.GLTFLoader();
+  try{
+    loader.parse(b64buf(window.BIKE_GLB), '', function(gltf){
+      MODEL = gltf.scene;
+      MODEL.traverse(function(o){
+        if(o.isMesh){ o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; }
+      });
+      ['bikeRoot','steer','forkLower','wheelFront','wheelRear','swing','crank','shockUnit']
+        .forEach(function(n){ MDL[n] = MODEL.getObjectByName(n); });
+      MDL._forkBase = MDL.forkLower ? MDL.forkLower.position.clone() : null;
+      modelState.ready = true; modelState.loading = false;
+      if(cb) cb();
+    }, function(err){ modelState.loading = false; console.warn('GLB 解析失败', err); });
+  }catch(e){ modelState.loading = false; console.warn('GLB 异常', e); }
+}
+function attachModel(){
+  if(!MODEL || !bike) return;
+  if(mode !== 'mtb'){ MODEL.visible = false; bike.hasModel = false; return; }
+  bike.root.traverse(function(o){ if(o.isMesh || o.isLine || o.isLineSegments) o.visible = false; });
+  if(MODEL.parent !== bike.root) bike.root.add(MODEL);
+  MODEL.visible = true;
+  bike.hasModel = true;
+  if(!MDL._forkBase && MDL.forkLower) MDL._forkBase = MDL.forkLower.position.clone();
+}
+var _tmpQ = null;
+function driveModel(){
+  if(!bike.hasModel || !MDL.bikeRoot) return;
+  var ha = cfg.headAng*Math.PI/180;
+  // 模型内部前方是 +Z（导出时已让 bikeRoot 绕 Y 转 180° 对齐世界 -Z），
+  // 所以“上+后”的压缩方向是 (0, cos, -sin)；其余件随 Z 轴镜像同步取反
+  if(MDL.forkLower && MDL._forkBase){
+    var off = new V3(0, Math.cos(ha), -Math.sin(ha)).multiplyScalar(cfg.travel*st.fork);
+    if(MDL.steer) off.applyAxisAngle(new V3(0,1,0), st.steer*0.55);
+    MDL.forkLower.position.copy(MDL._forkBase).add(off);
+  }
+  if(MDL.steer) MDL.steer.rotation.y = st.steer*0.55;
+  if(MDL.wheelFront) MDL.wheelFront.rotation.x = st.wheelSpin;
+  if(MDL.wheelRear) MDL.wheelRear.rotation.x = st.wheelSpin;
+  if(MDL.swing) MDL.swing.rotation.x = st.shock*0.09;
+  if(MDL.shockUnit) MDL.shockUnit.scale.y = 1 - st.shock*0.12;
+  if(MDL.crank) MDL.crank.rotation.x = -st.crank;
+}
+
+/* ================= 骑手 ================= */
+function buildRider(cfg){
+  var g = new THREE.Group();
+  var R = {grp:g};
+  var hip = new THREE.Group(); hip.position.set(0, cfg.hipY, cfg.hipZ); g.add(hip);
+  var pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.24,0.16,0.20), M.shorts); hip.add(pelvis);
+  var torso = new THREE.Group(); hip.add(torso);
+  torso.rotation.x = -cfg.torsoLean*0.42;
+  var chest = new THREE.Mesh(new THREE.BoxGeometry(0.34,0.42,0.20), M.jersey); chest.position.y = 0.22; torso.add(chest);
+  var chestTop = new THREE.Mesh(new THREE.BoxGeometry(0.30,0.14,0.19), M.jersey); chestTop.position.y = 0.44; torso.add(chestTop);
+
+  var headG = new THREE.Group(); headG.position.y = 0.53; torso.add(headG);
+  var head = new THREE.Mesh(new THREE.SphereGeometry(0.105,14,12), M.helmet); head.position.y = 0.06; headG.add(head);
+  var visor = new THREE.Mesh(new THREE.BoxGeometry(0.14,0.03,0.03), M.dark); visor.position.set(0,0.055,-0.10); headG.add(visor);
+  R.headG = headG;
+  R.bodyParts = [pelvis, chest, chestTop, head, visor];
+
+  var sh = {l:new THREE.Object3D(), r:new THREE.Object3D()};
+  // 肩点挂在“躯干”上（跟着前倾一起走），否则胸转了、胳膊还长在后背上
+  sh.l.position.set(-cfg.shX*0.86, 0.40, -0.05);
+  sh.r.position.set(cfg.shX*0.86, 0.40, -0.05);
+  torso.add(sh.l); torso.add(sh.r); R.sh = sh;
+
+  var upMesh = {l:cylMesh(0.045,0.038,1,M.jersey,10), r:cylMesh(0.045,0.038,1,M.jersey,10)};
+  var foMesh = {l:cylMesh(0.036,0.030,1,M.jersey,10), r:cylMesh(0.036,0.030,1,M.jersey,10)};
+  var elbow = {l:new THREE.Mesh(new THREE.SphereGeometry(0.040,10,8),M.jersey),
+               r:new THREE.Mesh(new THREE.SphereGeometry(0.040,10,8),M.jersey)};
+  ['l','r'].forEach(function(s){ g.add(upMesh[s]); g.add(foMesh[s]); g.add(elbow[s]); });
+  R.upMesh = upMesh; R.foMesh = foMesh; R.elbow = elbow;
+
+  R.hand = {l:buildHand(-1), r:buildHand(1)};
+  g.add(R.hand.l); g.add(R.hand.r);
+
+  R.thigh = {l:cylMesh(0.062,0.052,1,M.shorts,10), r:cylMesh(0.062,0.052,1,M.shorts,10)};
+  R.shin = {l:cylMesh(0.045,0.038,1,M.skin,10), r:cylMesh(0.045,0.038,1,M.skin,10)};
+  ['l','r'].forEach(function(s){ g.add(R.thigh[s]); g.add(R.shin[s]); });
+  return R;
+}
+function buildHand(side){
+  var h = new THREE.Group();
+  h.add(new THREE.Mesh(new THREE.BoxGeometry(0.085,0.042,0.10), M.glove));
+  for(var i=0;i<4;i++){
+    var f = new THREE.Mesh(new THREE.BoxGeometry(0.017,0.017,0.055), M.glove);
+    f.position.set(-0.030 + i*0.020, -0.028, -0.030); f.rotation.x = -0.55; h.add(f);
+    var f2 = new THREE.Mesh(new THREE.BoxGeometry(0.016,0.016,0.040), M.glove);
+    f2.position.set(-0.030 + i*0.020, -0.050, -0.012); f2.rotation.x = -1.35; h.add(f2);
+  }
+  var th = new THREE.Mesh(new THREE.BoxGeometry(0.020,0.020,0.050), M.glove);
+  th.position.set(side*0.040, -0.012, -0.026); th.rotation.set(-0.2, side*0.7, side*0.5); h.add(th);
+  var wr = new THREE.Mesh(new THREE.BoxGeometry(0.062,0.045,0.045), M.skin);
+  wr.position.set(0,0.014,0.055); h.add(wr);
+  return h;
+}
+function solveElbow(shoulder, target, l1, l2, pole){
+  var dir = new V3().subVectors(target, shoulder);
+  var d = Math.min(dir.length(), (l1+l2)*0.998);
+  if(d < 1e-4) d = 1e-4;
+  dir.normalize();
+  var a = (l1*l1 - l2*l2 + d*d) / (2*d);
+  var h = Math.sqrt(Math.max(l1*l1 - a*a, 0));
+  var base = shoulder.clone().addScaledVector(dir, a);
+  var perp = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir)));
+  if(perp.lengthSq() < 1e-6) perp.set(0,1,0);
+  perp.normalize();
+  return base.addScaledVector(perp, h);
+}
+
+/* ================= 地形 ================= */
+function groundH(z, md){
+  if(md === 'road') return 1.1*Math.sin(z*0.017) + 0.35*Math.sin(z*0.061+1.1) + 0.12*Math.sin(z*0.19);
+  return 1.9*Math.sin(z*0.055) + 0.95*Math.sin(z*0.157+1.4) + 0.42*Math.sin(z*0.43+0.6) + 0.16*Math.sin(z*1.1);
+}
+function groundSlope(z, md){
+  var e = 0.4;
+  return (groundH(z+e,md) - groundH(z-e,md)) / (2*e);
+}
+var CHUNK = 22, CHUNK_N = 8, ROAD_W = 5.2, VERGE_W = 60, chunks = [];
+
+function buildChunk(idx){
+  var g = new THREE.Group();
+  var isRoad = (mode === 'road');
+  var ct = (isRoad ? TEX.asphalt_c : TEX.gravel_c);
+  var nt = (isRoad ? TEX.asphalt_n : TEX.gravel_n);
+  var rep = isRoad ? 1.6 : 1.3;
+  ct.repeat.set(ROAD_W/rep, CHUNK/rep);
+  nt.repeat.copy(ct.repeat);
+  var mat = new THREE.MeshStandardMaterial({map:ct, normalMap:nt, normalScale:new THREE.Vector2(0.8,0.8),
+    roughness:isRoad?0.82:0.95, metalness:0.02, color:isRoad?0xa9a29a:0x9c9284});
+  var geo = new THREE.PlaneGeometry(ROAD_W, CHUNK, 6, 26);
+  geo.rotateX(-Math.PI/2);
+  var mesh = new THREE.Mesh(geo, mat); g.add(mesh); g.userData.mesh = mesh;
+
+  var vgeo = new THREE.PlaneGeometry(VERGE_W, CHUNK, 4, 20);
+  vgeo.rotateX(-Math.PI/2);
+  var verge = new THREE.Mesh(vgeo, new THREE.MeshStandardMaterial({color:isRoad?0x4a5f3a:0x3d5132, roughness:1}));
+  verge.position.y = -0.10; g.add(verge); g.userData.verge = verge;
+
+  if(isRoad){
+    for(var i=0;i<5;i++){
+      var d = new THREE.Mesh(new THREE.BoxGeometry(0.10,0.012,2.2),
+        new THREE.MeshStandardMaterial({color:0xe8ecef, roughness:.9}));
+      d.position.set(0,0.012,-CHUNK/2+2+i*4.4); g.add(d);
+    }
+    [-1,1].forEach(function(s){
+      var e = new THREE.Mesh(new THREE.BoxGeometry(0.08,0.012,CHUNK),
+        new THREE.MeshStandardMaterial({color:0xdfe4e8, roughness:.9}));
+      e.position.set(s*(ROAD_W/2-0.28), 0.012, 0); g.add(e);
+    });
+  } else {
+    for(var k=0;k<5;k++){
+      var rx = Math.sin(idx*7 + k*3.1)*4.0 + (k%2?1:-1)*3.4;
+      if(Math.abs(rx) < ROAD_W/2+0.5) rx = (rx>0?1:-1)*(ROAD_W/2+1.1);
+      var rz = -CHUNK/2 + ((k*4.3 + idx*2.7)%CHUNK);
+      var rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28 + ((k*37)%10)/24, 0),
+        new THREE.MeshStandardMaterial({color:0x767068, roughness:.95}));
+      rock.position.set(rx,0.16,rz); rock.rotation.set(k, k*2, k*0.5); g.add(rock);
+    }
+    for(var t2=0;t2<3;t2++){
+      var tx = (t2%2? -1:1)*(ROAD_W/2 + 3.6 + t2*1.8);
+      var tz = -CHUNK/2 + ((t2*7.9 + idx*4.1)%CHUNK);
+      var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.13,2.6,7),
+        new THREE.MeshStandardMaterial({color:0x4a3a2a, roughness:1}));
+      trunk.position.set(tx,1.3,tz); g.add(trunk);
+      var leaf = new THREE.Mesh(new THREE.ConeGeometry(1.15,3.2,8),
+        new THREE.MeshStandardMaterial({color:0x2f5230, roughness:1}));
+      leaf.position.set(tx,3.3,tz); g.add(leaf);
+    }
+  }
+  return g;
+}
+function shapeChunk(g, z0){
+  var mesh = g.userData.mesh, verge = g.userData.verge;
+  var pos = mesh.geometry.attributes.position;
+  for(var i=0;i<pos.count;i++){
+    var lz = pos.getZ(i), wx = pos.getX(i);
+    var crown = -Math.pow(Math.abs(wx)/(ROAD_W/2),2)*0.05;
+    pos.setY(i, groundH(z0 + lz, mode) + crown);
+  }
+  pos.needsUpdate = true; mesh.geometry.computeVertexNormals();
+  var vp = verge.geometry.attributes.position;
+  for(var j=0;j<vp.count;j++){
+    var lz2 = vp.getZ(j), wx2 = vp.getX(j);
+    var edge = Math.min(1, Math.max(0,(Math.abs(wx2)-ROAD_W/2)/2));
+    vp.setY(j, groundH(z0 + lz2, mode) - 0.06 - edge*0.16);
+  }
+  vp.needsUpdate = true; verge.geometry.computeVertexNormals();
+}
+function makeTrack(){
+  chunks.forEach(function(c){ scene.remove(c.g); });
+  chunks = [];
+  for(var i=0;i<CHUNK_N;i++){
+    var g = buildChunk(i);
+    var z0 = -i*CHUNK;
+    g.position.set(0,0,z0);
+    shapeChunk(g, z0);
+    scene.add(g);
+    chunks.push({g:g, z0:z0});
+  }
+}
+function pumpTrack(pz){
+  for(var i=0;i<chunks.length;i++){
+    var c = chunks[i];
+    if(c.z0 > pz + CHUNK*1.6){
+      var minZ = Infinity;
+      for(var j=0;j<chunks.length;j++) if(chunks[j].z0 < minZ) minZ = chunks[j].z0;
+      var nz = minZ - CHUNK;
+      c.z0 = nz; c.g.position.z = nz; shapeChunk(c.g, nz);
+    }
+  }
+}
+
+/* ================= 状态 ================= */
+var mode = 'mtb', cfg = CFG.mtb;
+var bike = null, rider = null, started = false;
+var camOrbit = {yaw:0, pitch:0.06};
+var camSnap = false;   // 切视角/开局时直接落位，避免低帧率下相机慢慢飘过去
+var st = {v:0, y:0, vy:0, ax:0, az:0, yaw:0, lean:0, steer:0,
+  fork:0, forkV:0, shock:0, shockV:0, dist:0, wheelSpin:0, crank:0,
+  onGround:true, dead:false, view:'fp', shake:0};
+
+var partState = {};
+PARTS.forEach(function(k){ partState[k] = {installed:true, torque:78, broken:false}; });
+partState.bar.torque = 20;
+
+var keys = {};
+addEventListener('keydown', function(e){
+  var k = e.key.toLowerCase();
+  keys[k] = true;
+  if(k === 'v' && started && !wsOn) toggleView();
+  if(k === 'b'){ if(wsOn) closeWS(); else if(started) openWS(); }
+  if(k === 'escape' && wsOn) closeWS();
+  if(k === ' '){ e.preventDefault(); hop(); }
+  if(k === 'r') quickFix();
+});
+addEventListener('keyup', function(e){ keys[e.key.toLowerCase()] = false; });
+
+/* ================= 菜单 ================= */
+document.querySelectorAll('.card').forEach(function(c){
+  c.addEventListener('click', function(){
+    mode = c.dataset.mode; cfg = CFG[mode];
+    document.getElementById('menu').style.display = 'none';
+    startGame();
+  });
+});
+function startGame(){
+  if(bike){ scene.remove(bike.root); scene.remove(rider.grp); }
+  bike = buildBike(cfg); scene.add(bike.root);
+  rider = buildRider(cfg); scene.add(rider.grp);
+  if(bike.shockG) bike.shockG.visible = cfg.shock;
+  bike.hasModel = false;
+  camOrbit.yaw = 0; camOrbit.pitch = 0.06; camSnap = true;
+  if(document.pointerLockElement) document.exitPointerLock();
+  if(modelState.ready) attachModel(); else loadModel(attachModel);
+  makeTrack();
+  st.ax = 0; st.az = 0; st.y = groundH(0, mode); st.vy = 0; st.v = 0;
+  st.yaw = 0; st.fork = 0; st.shock = 0; st.forkV = 0; st.shockV = 0;
+  st.dead = false; st.dist = 0; st.lean = 0; st.steer = 0;
+  document.getElementById('surf').textContent = cfg.name;
+  started = true;
+  buildChips();
+  toast('按 B 进车间：车把是松的（20%），先拧紧再骑');
+}
+
+/* ================= HUD ================= */
+function buildChips(){
+  var box = document.getElementById('parts'); box.innerHTML = '';
+  PARTS.forEach(function(k){
+    if(k === 'shock' && !cfg.shock) return;
+    var d = document.createElement('div'); d.className = 'chip'; d.id = 'chip_'+k;
+    box.appendChild(d);
+  });
+  syncChips();
+}
+function syncChips(){
+  PARTS.forEach(function(k){
+    var el = document.getElementById('chip_'+k);
+    if(!el) return;
+    var s = partState[k];
+    var ok = s.installed && !s.broken && s.torque >= 60;
+    el.className = 'chip' + (ok ? ' on' : '') + (s.broken ? ' bad' : '');
+    el.textContent = PNAME[k] + (s.broken ? ' 坏' : (s.installed && s.torque < 60 ? ' 松' : ''));
+  });
+}
+var toastT = null;
+function toast(msg){
+  var t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastT);
+  toastT = setTimeout(function(){ t.classList.remove('on'); }, 2600);
+}
+function toggleView(){
+  st.view = (st.view === 'fp') ? 'tp' : 'fp';
+  document.getElementById('view').textContent = st.view === 'fp' ? '第一视角' : '第三人称';
+  if(document.pointerLockElement) document.exitPointerLock();
+  camOrbit.yaw = 0;
+  camSnap = true;
+  if(st.view === 'tp') toast('第三人称：点画面锁鼠标 / 直接按住拖动 转视角，Esc 解锁');
+}
+
+/* ================= 动作 ================= */
+function hop(){
+  if(!started || st.dead || wsOn) return;
+  if(st.onGround){ st.vy = 3.1; st.onGround = false; }
+}
+function isBroken(k){ return !partState[k].installed || partState[k].broken; }
+function isLoose(k){ return partState[k].installed && partState[k].torque < 60; }
+
+function quickFix(){
+  if(!started || wsOn || st.dead) return;
+  if(st.v > 0.8){ toast('先停下来再修'); return; }
+  var done = null;
+  ['chain','wheelF','wheelR','brake','bar','shock','fork'].forEach(function(k){
+    if(!done && partState[k].broken){ partState[k].broken = false; partState[k].torque = 66; done = k; }
+  });
+  if(done){ toast('路上对付好了 ' + PNAME[done] + '（进车间换件才彻底）'); syncChips(); }
+  else toast('现在没有能路上修的毛病');
+}
+function hurt(impact){
+  if(st.dead) return;
+  if(impact > 11.0 && Math.random() < 0.82){
+    partState.fork.broken = true;
+    die('前叉断了 —— 这一趟到此为止');
+    syncChips();
+    return;
+  }
+  if(impact < 3.0) return;
+  var pool = ['chain','wheelF','wheelR','brake','bar'];
+  if(impact > 4) pool.push('shock','fork');
+  var k = pool[(Math.random()*pool.length)|0];
+  if(k === 'shock' && !cfg.shock) k = 'chain';
+  partState[k].broken = true;
+  partState[k].torque = Math.min(partState[k].torque, 20);
+  st.shake = Math.min(1.4, impact*0.1);
+  toast('摔坏了：' + PNAME[k] + ' —— 按 B 进车间修');
+  syncChips();
+}
+function die(msg){
+  st.dead = true;
+  var box = document.getElementById('deadBox');
+  document.getElementById('deadTxt').textContent = msg;
+  box.style.display = 'flex';
+}
+function revive(){
+  st.dead = false;
+  document.getElementById('deadBox').style.display = 'none';
+  st.v = 0;
+}
+
+/* ================= 车间 ================= */
+var wsOn = false;
+var wsScene = new THREE.Scene();
+wsScene.background = new THREE.Color(0x14181e);
+var wsCam = new THREE.PerspectiveCamera(52, innerWidth/innerHeight, 0.05, 60);
+wsCam.position.set(1.30, 1.78, 3.45);
+wsCam.lookAt(0, 0.88, 0.28);
+var wsBike = null, wsRay = new THREE.Raycaster(), ndc = new THREE.Vector2();
+var wsParts = {}, wsSockets = {}, wsTemp = [];
+var wsSel = null, wsScrew = null;
+
+(function initWS(){
+  wsScene.add(new THREE.HemisphereLight(0xdfe9f5, 0x33404d, 1.0));
+  var l1 = new THREE.DirectionalLight(0xffffff, 1.0); l1.position.set(2.5,4,2.5); wsScene.add(l1);
+  var l2 = new THREE.DirectionalLight(0x88aaff, .5); l2.position.set(-3,2,-2); wsScene.add(l2);
+  var floor = new THREE.Mesh(new THREE.PlaneGeometry(14,14),
+    new THREE.MeshStandardMaterial({color:0x23282f, roughness:.95}));
+  floor.rotation.x = -Math.PI/2; floor.position.y = -0.02; wsScene.add(floor);
+  var bench = new THREE.Mesh(new THREE.BoxGeometry(2.6,0.06,0.62),
+    new THREE.MeshStandardMaterial({color:0x4a3b2c, roughness:.85}));
+  bench.position.set(0,0.42,1.12); wsScene.add(bench);
+  [-0.9,0.9].forEach(function(x){
+    var leg = new THREE.Mesh(new THREE.BoxGeometry(0.07,0.42,0.07),
+      new THREE.MeshStandardMaterial({color:0x2c3038}));
+    leg.position.set(x,0.21,1.12); wsScene.add(leg);
+  });
+  var post = new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.56,10),
+    new THREE.MeshStandardMaterial({color:0x5a616b, metalness:.8, roughness:.35}));
+  post.position.set(0,0.28,-0.10); wsScene.add(post);
+  var clamp = new THREE.Mesh(new THREE.BoxGeometry(0.10,0.10,0.18),
+    new THREE.MeshStandardMaterial({color:0x8d97a3, metalness:.7, roughness:.35}));
+  clamp.position.set(0,1.02,0.30); wsScene.add(clamp);
+})();
+
+function labelSprite(text){
+  var c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  var x = c.getContext('2d');
+  x.font = 'bold 34px "PingFang SC","Microsoft YaHei",sans-serif';
+  x.fillStyle = '#8fd0ff'; x.textAlign = 'center'; x.fillText(text, 128, 44);
+  var sp = new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c), transparent:true, depthWrite:false}));
+  sp.scale.set(0.24,0.06,1);
+  return sp;
+}
+function partIcon(k){
+  var m;
+  if(k === 'wheelF' || k === 'wheelR'){ m = buildWheel(cfg.wheelR, cfg.tireW); m.scale.setScalar(0.44); m.rotation.y = Math.PI/2; }
+  else if(k === 'bar') m = new THREE.Mesh(new THREE.BoxGeometry(0.34,0.018,0.028), M.dark);
+  else if(k === 'fork'){ m = new THREE.Group(); var a = cylMesh(0.020,0.020,0.34,M.alloy,10); a.rotation.z = 0.5; m.add(a); }
+  else if(k === 'shock'){ m = new THREE.Group(); var b = cylMesh(0.026,0.026,0.20,M.dark,10); b.rotation.z = 1.4; m.add(b); }
+  else if(k === 'chain'){ m = new THREE.Mesh(new THREE.TorusGeometry(0.075,0.008,6,22), M.alloy); m.rotation.x = Math.PI/2; }
+  else { m = new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.045,0.010,16), M.rotor); m.rotation.x = Math.PI/2; }
+  return m;
+}
+function wsBuild(){
+  if(wsBike){ wsScene.remove(wsBike.root); wsBike = null; }
+  wsTemp.forEach(function(o){ wsScene.remove(o); });
+  wsTemp = [];
+  wsBike = buildBike(cfg);
+  wsBike.root.position.set(0,0.55,-0.10);
+  wsScene.add(wsBike.root);
+  wsSockets = {}; wsParts = {};
+
+  var sockDef = {
+    fork:new V3(0,0.62,-0.60), shock:new V3(0,0.66,0.16), bar:new V3(0,cfg.barY+0.10,cfg.barZ),
+    wheelF:new V3(0,cfg.wheelR,-0.80), wheelR:new V3(0,cfg.wheelR,0.48),
+    chain:new V3(0.12,0.34,0.16), brake:new V3(0.12,0.56,-0.72)
+  };
+  var bench = PARTS.filter(function(k){ return !(k === 'shock' && !cfg.shock); });
+  bench.forEach(function(k,i){
+    var s = new THREE.Mesh(new THREE.SphereGeometry(0.050, 14, 12),
+      new THREE.MeshBasicMaterial({color:0x66e0ff, transparent:true, opacity:.6, depthWrite:false}));
+    s.position.copy(sockDef[k]);
+    s.userData.part = k; s.userData.kind = 'socket';
+    wsScene.add(s); wsTemp.push(s); wsSockets[k] = s;
+
+    var g = new THREE.Group();
+    g.add(partIcon(k));
+    g.position.set(-1.0 + i*0.40, 0.50, 1.12);
+    g.userData.part = k; g.userData.kind = 'bench';
+    wsScene.add(g); wsTemp.push(g); wsParts[k] = g;
+
+    var lb = labelSprite(PNAME[k]);
+    lb.position.set(g.position.x, 0.38, 1.12);
+    wsScene.add(lb); wsTemp.push(lb);
+  });
+  refreshWS();
+}
+function refreshWS(){
+  if(!wsOn) return;
+  var hint = document.getElementById('wsHint');
+  var bad = PARTS.filter(function(k){ return partState[k].broken || (partState[k].installed && partState[k].torque < 60); });
+  if(wsSel) hint.innerHTML = '手里拿着 <b>' + PNAME[wsSel] + '</b>，点车上对应闪光的位置装';
+  else if(bad.length) hint.innerHTML = '要处理：<b>' + bad.map(function(k){ return PNAME[k]; }).join('、') + '</b> —— 直接点车上那个闪光的球';
+  else hint.innerHTML = '车况正常。点车上的件可以拧下来换新的';
+  PARTS.forEach(function(k){
+    var s = partState[k], so = wsSockets[k];
+    if(so){
+      var need = (!s.installed || s.broken || s.torque < 60);
+      so.material.opacity = need ? 0.72 : 0.03;
+      so.material.color.set(s.broken ? 0xff6a6a : (s.torque < 60 ? 0xffd166 : 0x66e0ff));
+      so.scale.setScalar(need ? 1.0 + 0.12*Math.sin(performance.now()*0.006) : 0.8);
+    }
+  });
+  if(wsBike){
+    wsBike.barG.visible = partState.bar.installed;
+    wsBike.frontWheel.visible = partState.wheelF.installed;
+    wsBike.rearWheel.visible = partState.wheelR.installed;
+  }
+  syncChips();
+}
+function openWS(){
+  if(!started) return;
+  wsOn = true;
+  document.getElementById('ws').classList.add('on');
+  document.getElementById('deadBox').style.display = 'none';
+  wsBuild();
+  wsSel = null; wsScrew = null;
+  document.getElementById('torq').classList.remove('on');
+}
+function closeWS(){
+  wsOn = false;
+  document.getElementById('ws').classList.remove('on');
+  document.getElementById('torq').classList.remove('on');
+  wsScrew = null; wsSel = null;
+  if(st.dead && !partState.fork.broken){ revive(); st.fork = 0; st.shock = 0; st.forkV = 0; st.shockV = 0; }
+  syncChips();
+}
+/* 车间射线：安装位 / 台面件 用屏幕距离优先，避免被车架挡住点不到 */
+function projObj(obj){
+  var rect = renderer.domElement.getBoundingClientRect();
+  var p = new V3(); obj.getWorldPosition(p); p.project(wsCam);
+  return {x:(p.x*0.5+0.5)*rect.width, y:(-p.y*0.5+0.5)*rect.height, z:p.z};
+}
+function pickWS(ev){
+  var near = null, best = 34;
+  for(var k in wsSockets){
+    var s = projObj(wsSockets[k]);
+    if(s.z > 1) continue;
+    var d = Math.hypot(s.x - ev.clientX, s.y - ev.clientY);
+    if(d < best){ best = d; near = wsSockets[k]; }
+  }
+  for(var k2 in wsParts){
+    var b = projObj(wsParts[k2]);
+    var d2 = Math.hypot(b.x - ev.clientX, b.y - ev.clientY);
+    if(d2 < best){ best = d2; near = wsParts[k2]; }
+  }
+  if(near) return near;
+  var rect = renderer.domElement.getBoundingClientRect();
+  ndc.x = ((ev.clientX - rect.left)/rect.width)*2 - 1;
+  ndc.y = -((ev.clientY - rect.top)/rect.height)*2 + 1;
+  wsRay.setFromCamera(ndc, wsCam);
+  var list = [];
+  for(var k3 in wsParts) list.push(wsParts[k3]);
+  if(wsBike) wsBike.root.traverse(function(o){ if(o.isMesh) list.push(o); });
+  var hit = wsRay.intersectObjects(list, true)[0];
+  if(!hit) return null;
+  var o = hit.object;
+  while(o && !o.userData.part) o = o.parent;
+  return o || null;
+}
+function boltScreen(obj){
+  var p = new V3(); obj.getWorldPosition(p); p.project(wsCam);
+  var rect = renderer.domElement.getBoundingClientRect();
+  return {x:(p.x*0.5+0.5)*rect.width, y:(-p.y*0.5+0.5)*rect.height};
+}
+function startScrew(key, dir, ev){
+  var anchor = wsSockets[key] || wsParts[key];
+  var s = boltScreen(anchor);
+  wsScrew = {key:key, dir:dir, acc:0, ax:s.x, ay:s.y, last:null};
+  document.getElementById('torq').classList.add('on');
+  var t = partState[key].torque;
+  document.getElementById('tfill').style.width = Math.min(100,t) + '%';
+  document.getElementById('torqTxt').textContent =
+    (dir>0 ? '顺时针画圈拧紧 ' : '逆时针画圈松开 ') + PNAME[key] + ' · ' + Math.round(t) + '%';
+}
+function wsDown(ev){
+  if(!wsOn) return;
+  if(wsScrew) return;
+  var obj = pickWS(ev);
+  var dbg = document.getElementById('wsState');
+  dbg.textContent = '点到了：' + (obj ? (PNAME[obj.userData.part] || obj.userData.part) + ' / ' + obj.userData.kind : '空');
+  if(!obj) return;
+  var kind = obj.userData.kind, key = obj.userData.part;
+  if(kind === 'bench'){
+    wsSel = key;
+    toast('拿起 ' + PNAME[key] + '，点车上闪光的那个点装上');
+    refreshWS();
+    return;
+  }
+  if(kind === 'socket'){
+    if(wsSel){
+      var k = wsSel; wsSel = null;
+      partState[k].installed = true; partState[k].broken = false; partState[k].torque = 18;
+      startScrew(k, 1, ev);
+      refreshWS();
+      toast('装上了。按住左键在螺丝上顺时针画圈，拧到 60~88% 之间');
+    } else if(partState[key].installed){
+      startScrew(key, -1, ev);
+    }
+    return;
+  }
+  // 直接点车上的件
+  if(key && partState[key]){
+    startScrew(key, partState[key].torque >= 60 ? -1 : 1, ev);
+  }
+}
+function wsMove(ev){
+  if(!wsOn || !wsScrew) return;
+  var a = Math.atan2(ev.clientY - wsScrew.ay, ev.clientX - wsScrew.ax);
+  if(wsScrew.last === null){ wsScrew.last = a; return; }
+  var da = a - wsScrew.last;
+  while(da > Math.PI) da -= Math.PI*2;
+  while(da < -Math.PI) da += Math.PI*2;
+  wsScrew.last = a;
+  var s = partState[wsScrew.key];
+  var delta = Math.abs(da)*16;
+  s.torque = Math.max(0, Math.min(100, s.torque + delta*(wsScrew.dir > 0 ? 1 : -1)));
+  var pct = Math.round(s.torque);
+  document.getElementById('tfill').style.width = pct + '%';
+  document.getElementById('torqTxt').textContent =
+    (wsScrew.dir>0?'顺时针拧紧 ':'逆时针松开 ') + PNAME[wsScrew.key] + ' · ' + pct + '%' +
+    (wsScrew.dir>0 ? (pct>=60 && pct<=88 ? '  ✓ 到位' : (pct>88?'  快过头了':'')) : '');
+  if(wsScrew.dir < 0 && s.torque < 1){
+    var offKey = wsScrew.key;
+    s.installed = false; s.broken = false;
+    wsScrew = null;
+    document.getElementById('torq').classList.remove('on');
+    toast('拆下来了：' + PNAME[offKey]);
+    refreshWS();
+  }
+}
+function wsUp(){
+  if(!wsOn || !wsScrew) return;
+  var key = wsScrew.key, s = partState[key], dir = wsScrew.dir;
+  wsScrew = null;
+  document.getElementById('torq').classList.remove('on');
+  if(dir > 0){
+    if(s.torque > 100){ toast('拧空了 —— 螺纹有点伤，先这样'); }
+    else if(s.torque >= 60) toast(PNAME[key] + ' 到位（' + Math.round(s.torque) + '%）');
+    else toast(PNAME[key] + ' 还松（' + Math.round(s.torque) + '%），再拧');
+  }
+  refreshWS();
+}
+
+window.__dbg = { pick:function(x,y){ return pickWS({clientX:x, clientY:y}); }, state:function(){ return {sel:wsSel, screw:wsScrew, on:wsOn, sock:Object.keys(wsSockets), parts:Object.keys(wsParts)}; } };
+var pointerDown = false;
+var tpDrag = false, tpLastX = 0, tpLastY = 0, lastLookAt = 0;   // 没锁成鼠标时，按住拖也能转视角（手机/内嵌浏览器更稳）
+renderer.domElement.addEventListener('pointerdown', function(e){
+  pointerDown = true;
+  if(wsOn){ wsDown(e); }
+  else if(started && st.view === 'tp'){ tpDrag = true; tpLastX = e.clientX; tpLastY = e.clientY; }
+});
+addEventListener('pointerup', function(e){
+  pointerDown = false;
+  tpDrag = false;
+  if(wsOn) wsUp();
+});
+addEventListener('pointermove', function(e){
+  if(wsOn && pointerDown){ wsMove(e); return; }
+  if(st.view !== 'tp') return;
+  if(document.pointerLockElement === renderer.domElement){
+    lastLookAt = performance.now();
+    camOrbit.yaw -= (e.movementX || 0)*0.0032;
+    camOrbit.pitch = Math.max(-0.22, Math.min(0.80, camOrbit.pitch + (e.movementY || 0)*0.0022));
+  } else if(tpDrag){
+    lastLookAt = performance.now();
+    camOrbit.yaw -= (e.clientX - tpLastX)*0.0055;
+    camOrbit.pitch = Math.max(-0.22, Math.min(0.80, camOrbit.pitch + (e.clientY - tpLastY)*0.0040));
+    tpLastX = e.clientX; tpLastY = e.clientY;
+  }
+});
+renderer.domElement.addEventListener('click', function(){
+  if(wsOn || !started || st.view !== 'tp') return;
+  if(!document.pointerLockElement && renderer.domElement.requestPointerLock){
+    renderer.domElement.requestPointerLock();
+  }
+});
+
+/* ================= 主循环 ================= */
+var last = performance.now();
+
+function update(dt){
+  if(!started || !bike) return;
+  var pedal = (keys['w'] || keys['arrowup']) ? 1 : 0;
+  var brk = (keys['s'] || keys['arrowdown']) ? 1 : 0;
+  var steerIn = ((keys['a']||keys['arrowleft'])?1:0) - ((keys['d']||keys['arrowright'])?1:0);
+  if(st.dead){ pedal = 0; brk = 1; }
+
+  var chainOK = !isBroken('chain'), brakeOK = !isBroken('brake');
+  var tiresOK = !isBroken('wheelF') && !isBroken('wheelR');
+
+  var slope = groundSlope(st.az, mode);
+  var accel = 0;
+  if(pedal && chainOK) accel += 3.6*(1 - st.v/cfg.maxV);
+  accel += -slope*1.9;                        // 顺坡加速
+  st.v += accel*dt;
+  st.v -= st.v*0.055*dt;                      // 风阻
+  if(brk) st.v -= (brakeOK ? 8.0 : 2.4)*dt;
+  var vmax = chainOK ? cfg.maxV : 4.2;
+  if(isLoose('bar')) vmax *= 0.85;
+  if(!tiresOK) vmax = Math.min(vmax, 7);
+  st.v = Math.max(0, Math.min(st.v, vmax));
+
+  var steerRate = 1.2*Math.min(1, st.v/4.5);
+  st.steer += steerIn*steerRate*dt*2.4;
+  st.steer *= 0.90;
+  if(isLoose('bar')) st.steer += (Math.random()-0.5)*0.015;
+  st.yaw += st.steer*dt*Math.min(1.5, st.v/5.0)*1.6;
+  st.lean += ((st.steer*0.55) - st.lean)*Math.min(1, dt*7);
+
+  var dirX = -Math.sin(st.yaw), dirZ = -Math.cos(st.yaw);
+  st.ax += dirX*st.v*dt; st.az += dirZ*st.v*dt;
+  st.ax = Math.max(-4.8, Math.min(4.8, st.ax));
+  st.dist += st.v*dt;
+
+  var gh = groundH(st.az, mode);
+  if(!st.onGround){
+    st.vy -= 17.5*dt; st.y += st.vy*dt;
+    if(st.y <= gh){
+      var impact = Math.max(0, -st.vy);
+      st.y = gh; st.vy = 0; st.onGround = true;
+      st.forkV += impact*1.5; st.shockV += impact*1.25;
+      if(impact > 1.8) hurt(impact);
+    }
+  } else {
+    st.y = gh;
+  }
+  var dgh = groundH(st.az+0.5, mode) - groundH(st.az-0.5, mode);
+  var bump = Math.abs(dgh)*st.v*0.5;
+  if(st.onGround && bump > 0.4){ st.forkV += bump*0.10; st.shockV += bump*0.07; }
+
+  var K = isBroken('fork') ? 20 : 62, D = isBroken('fork') ? 2.0 : 8.5;
+  st.forkV += (-K*st.fork - D*st.forkV)*dt;
+  st.fork = Math.max(0, Math.min(1, st.fork + st.forkV*dt));
+  if(cfg.shock){
+    var K2 = isBroken('shock') ? 24 : 58, D2 = isBroken('shock') ? 2.2 : 8.0;
+    st.shockV += (-K2*st.shock - D2*st.shockV)*dt;
+    st.shock = Math.max(0, Math.min(1, st.shock + st.shockV*dt));
+  }
+  st.wheelSpin += (st.v/cfg.wheelR)*dt;
+  st.crank += st.v*dt*1.6;
+
+  /* 摆位 */
+  var pitch = Math.atan(slope)*0.9;
+  if(!st.onGround) pitch = Math.max(-0.35, Math.min(0.16, -st.vy*0.04));
+  bike.root.position.set(st.ax, st.y, st.az);
+  bike.root.rotation.set(0, st.yaw, 0);
+  bike.root.rotateX(pitch);
+  bike.root.rotateZ(-st.lean*0.9);
+  if(st.shake > 0.01){
+    bike.root.position.y += (Math.random()-0.5)*st.shake*0.02;
+    st.shake *= 0.93;
+  }
+  bike.steer.rotation.y = st.steer*0.55;
+  bike.lowers.position.copy(new V3(0,-Math.cos(cfg.headAng*Math.PI/180),-Math.sin(cfg.headAng*Math.PI/180)))
+    .multiplyScalar(-cfg.travel*st.fork);
+  if(cfg.shock && bike.shockRod) bike.shockRod.position.y = 0.50 + st.shock*0.045;
+  if(cfg.shock && bike.shockBody) bike.shockBody.scale.y = 1 - st.shock*0.10;
+  if(bike.swing) bike.swing.rotation.x = -st.shock*0.09;
+  bike.frontWheel.rotation.x = -st.wheelSpin;
+  bike.rearWheel.rotation.x = -st.wheelSpin;
+  if(bike.pedals){
+    bike.pedals.l.position.set(-0.10, 0.30 - Math.cos(st.crank)*0.15, Math.sin(st.crank)*0.15);
+    bike.pedals.r.position.set(0.10, 0.30 + Math.cos(st.crank)*0.15, -Math.sin(st.crank)*0.15);
+  }
+  if(bike.hasModel) driveModel();
+
+  /* 骑手跟随 */
+  rider.grp.position.copy(bike.root.position);
+  rider.grp.quaternion.copy(bike.root.quaternion);
+  rider.headG.visible = (st.view !== 'fp');
+  if(rider.bodyParts) rider.bodyParts.forEach(function(o){ o.visible = (st.view !== 'fp'); });
+  rider.grp.updateMatrixWorld(true);
+
+  var grips = bike.gripRef;
+  ['l','r'].forEach(function(side){
+    var sgn = side === 'l' ? -1 : 1;
+    var gw = new V3(); grips[side].getWorldPosition(gw);
+    var gq = new THREE.Quaternion(); grips[side].getWorldQuaternion(gq);
+    var hl = gw.clone(); rider.grp.worldToLocal(hl);
+    var h = rider.hand[side];
+    h.position.copy(hl);
+    var rq = rider.grp.getWorldQuaternion(new THREE.Quaternion()).invert();
+    h.quaternion.copy(rq.multiply(gq));
+    if(cfg.barType === 'drop'){
+      h.rotateZ(sgn*Math.PI*0.5);
+      h.rotateX(-0.28);
+    } else {
+      h.rotateY(sgn*0.05);
+    }
+    var shw = new V3(); rider.sh[side].getWorldPosition(shw);
+    var shL = shw.clone(); rider.grp.worldToLocal(shL);
+    var tgt = hl.clone().add(new V3(0, 0.03, 0.05));
+    var dist = shL.distanceTo(tgt);
+    var l1 = 0.33, l2 = 0.31;
+    if(dist > l1 + l2 - 0.01){ l1 += (dist - (l1+l2)) + 0.02; }
+    var el = solveElbow(shL, tgt, l1, l2, new V3(sgn*0.78, -0.22, 0.38).normalize());
+    placeLimb(rider.upMesh[side], shL, el);
+    placeLimb(rider.foMesh[side], el, tgt);
+    rider.elbow[side].position.copy(el);
+  });
+
+  ['l','r'].forEach(function(side){
+    var hipP = new V3(side==='l'? -0.10 : 0.10, cfg.hipY, cfg.hipZ);
+    var pw = new V3(); bike.pedals[side].getWorldPosition(pw);
+    var pl = pw.clone(); rider.grp.worldToLocal(pl);
+    var knee = solveElbow(hipP, pl, 0.44, 0.42, new V3(0,0.4,-1).normalize());
+    placeLimb(rider.thigh[side], hipP, knee);
+    placeLimb(rider.shin[side], knee, pl);
+  });
+
+  /* 相机 */
+  if(st.view === 'fp'){
+    rider.grp.updateMatrixWorld(true);
+    var fwd = new V3(0,0,-1).applyQuaternion(rider.grp.quaternion);
+    var upv = new V3(0,1,0).applyQuaternion(rider.grp.quaternion);
+    // 视点在胸口（真实的“眼睛在把上方 50cm”会看不到把，用胸位视角才像第一人称）
+    var eye = new V3(0, cfg.hipY + 0.34, cfg.hipZ + 0.18);
+    var eyeW = rider.grp.localToWorld(eye.clone());
+    camera.up.copy(upv);
+    camera.position.copy(eyeW);
+    if(st.v > 4) camera.position.y += Math.sin(performance.now()*0.02)*0.005*Math.min(1, st.v/10);
+    var look = camera.position.clone().addScaledVector(fwd, 4).addScaledVector(upv, -0.62).addScaledVector(fwd, 0);
+    camera.lookAt(look);
+    if(camera.fov !== 86){ camera.fov = 86; camera.updateProjectionMatrix(); }
+  } else {
+    if(camera.fov !== 62){ camera.fov = 62; camera.updateProjectionMatrix(); }
+    var rad = 3.5*Math.cos(camOrbit.pitch);
+    var hgt = 1.16 + 3.5*Math.sin(camOrbit.pitch);
+    var off = new V3(0, hgt, rad).applyAxisAngle(new V3(0,1,0), st.yaw + camOrbit.yaw);
+    var want = new V3(st.ax, st.y, st.az).add(off);
+    camera.position.lerp(want, Math.min(1, dt*4.2));
+    if(camSnap){ camera.position.copy(want); camSnap = false; }
+    camera.up.set(0,1,0);
+    camera.lookAt(new V3(st.ax, st.y + 0.78, st.az));
+    var idleMs = performance.now() - lastLookAt;
+    if(document.pointerLockElement !== renderer.domElement && !tpDrag && idleMs > 2600 && Math.abs(camOrbit.yaw) > 0.001) camOrbit.yaw *= 0.97;
+  }
+
+  pumpTrack(st.az);
+
+  document.getElementById('spd').textContent = (st.v*3.6).toFixed(1);
+  document.getElementById('dist').textContent = Math.round(st.dist);
+  document.getElementById('fk').textContent = Math.round(st.fork*100);
+  document.getElementById('sk').textContent = Math.round(st.shock*100);
+}
+
+function loop(now){
+  requestAnimationFrame(loop);
+  var dt = Math.min(0.05, (now - last)/1000 || 0.016);
+  last = now;
+  if(wsOn){
+    wsCam.aspect = innerWidth/innerHeight; wsCam.updateProjectionMatrix();
+    renderer.render(wsScene, wsCam);
+    return;
+  }
+  if(started) update(dt);
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(loop);
+
+addEventListener('resize', function(){
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  wsCam.aspect = innerWidth/innerHeight; wsCam.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+})();
+</script>
+</body>
+</html>
+
+

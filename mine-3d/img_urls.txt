@@ -1,0 +1,6 @@
+scare1=https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Sbc1bNFZfoccDLxPEG8cBXGanyw
+soft3=https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/LrmCbk4XTovDZDxYneJc4pPrnhh
+soft1=https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/S8QTbtK6So5wl9xX0accqhVwnxd
+scare3=https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/EbHpbFb4UoNFQ3xLgljctjBPnwc
+soft2=https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/TaJEbIB2Gox7jVxq4LWcBWKonWd
+scare2=https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/QHrPb4oy2oXUG7xuBuWcNwMXneg

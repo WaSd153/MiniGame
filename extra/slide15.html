@@ -1,0 +1,78 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>数字华容道 · 小游戏合集</title><style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{min-height:100vh;background:#0a0c12;color:#e9f1ff;font-family:"Microsoft YaHei",system-ui,sans-serif;
+display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;user-select:none;
+background-image:radial-gradient(55% 45% at 50% 0%,rgba(90,200,255,.14),transparent 70%)}
+h1{font-size:18px;letter-spacing:4px;color:#9de8ff}
+.bar{display:flex;gap:18px;font-size:12.5px;color:#8b9cb8;align-items:center}
+.bar b{color:#ffd479}
+#g{display:grid;grid-template-columns:repeat(4,78px);gap:8px;background:#131a25;padding:10px;border-radius:12px;
+border:2px solid #26313f;box-shadow:0 18px 40px rgba(0,0,0,.6)}
+.t{width:78px;height:78px;border-radius:9px;background:linear-gradient(160deg,#22384f,#16232f);
+border:1px solid #33506b;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;
+color:#cfe6ff;cursor:pointer;transition:transform .09s}
+.t:hover{transform:scale(1.04);color:#fff}
+.t.e{background:transparent;border:1px dashed rgba(120,180,255,.12);cursor:default}
+.t.ok{background:linear-gradient(160deg,#1d4a35,#14301f);border-color:#2f7a52;color:#8ef0b8}
+button{font-family:inherit;font-size:12px;padding:7px 16px;border-radius:7px;border:1px solid #33415c;
+background:#161f30;color:#9dc9ff;cursor:pointer}
+button:hover{background:#202c42;color:#fff}
+</style></head><body>
+<h1>数字华容道</h1>
+<div class="bar"><span>步数 <b id="mv">0</b></span><span>时间 <b id="tm">0</b></span>
+<button onclick="reset()">重开</button></div>
+<div id="g"></div>
+<div style="font-size:11.5px;color:#5c718c">点空格旁边的数字，或方向键推 · 1→15 顺时针排好</div>
+<script>
+var N=4,arr=[],moves=0,t=0,timer=null,g=document.getElementById('g');
+function reset(){
+  arr=[];for(var i=1;i<N*N;i++)arr.push(i);arr.push(0);
+  // 洗牌：随机走 300 步保证可解
+  var e=N*N-1;
+  for(var k=0;k<300;k++){
+    var r=(e/N)|0,c=e%N,opts=[];
+    if(r>0)opts.push(e-N);if(r<N-1)opts.push(e+N);
+    if(c>0)opts.push(e-1);if(c<N-1)opts.push(e+1);
+    var p=opts[(Math.random()*opts.length)|0];
+    arr[e]=arr[p];arr[p]=0;e=p;
+  }
+  moves=0;t=0;clearInterval(timer);
+  document.getElementById('mv').textContent=0;document.getElementById('tm').textContent=0;
+  timer=setInterval(function(){t++;document.getElementById('tm').textContent=t},1000);
+  draw();
+}
+function draw(){
+  g.innerHTML='';
+  arr.forEach(function(v,i){
+    var d=document.createElement('div');
+    d.className='t'+(v?'':( ' e'));
+    if(v&&v===i+1)d.classList.add('ok');
+    d.textContent=v||'';
+    d.addEventListener('click',function(){tryMove(i)});
+    g.appendChild(d);
+  });
+  var solved=arr.every(function(v,i){return i===N*N-1?v===0:v===i+1});
+  if(solved&&moves>0){
+    clearInterval(timer);
+    setTimeout(function(){alert('拼好了 · '+moves+' 步 · '+t+' 秒');},200);
+  }
+}
+function tryMove(i){
+  var e=arr.indexOf(0);
+  var r1=(i/N)|0,c1=i%N,r2=(e/N)|0,c2=e%N;
+  if(Math.abs(r1-r2)+Math.abs(c1-c2)!==1)return;
+  arr[e]=arr[i];arr[i]=0;moves++;
+  document.getElementById('mv').textContent=moves;
+  draw();
+}
+document.addEventListener('keydown',function(e){
+  var e0=arr.indexOf(0),r=(e0/N)|0,c=e0%N,k=e.key,target=-1;
+  if((k==='ArrowUp'||k.toLowerCase()==='w')&&r<N-1)target=e0+N;
+  if((k==='ArrowDown'||k.toLowerCase()==='s')&&r>0)target=e0-N;
+  if((k==='ArrowLeft'||k.toLowerCase()==='a')&&c<N-1)target=e0+1;
+  if((k==='ArrowRight'||k.toLowerCase()==='d')&&c>0)target=e0-1;
+  if(target>=0){e.preventDefault();tryMove(target)}
+});
+reset();
+</script></body></html>

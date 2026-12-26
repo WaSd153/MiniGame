@@ -1,0 +1,93 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>走迷宫 · 小游戏合集</title><style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{min-height:100vh;background:#080b11;color:#e6eeff;font-family:"Microsoft YaHei",system-ui,sans-serif;
+display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:14px;user-select:none;
+background-image:radial-gradient(55% 45% at 50% 0%,rgba(120,255,200,.1),transparent 70%)}
+h1{font-size:18px;letter-spacing:4px;color:#8ef0c0}
+.bar{display:flex;gap:18px;font-size:12.5px;color:#8b9cb8;align-items:center}
+.bar b{color:#ffd479}
+canvas{border-radius:8px;box-shadow:0 18px 40px rgba(0,0,0,.65);background:#0b1017;touch-action:none}
+button{font-family:inherit;font-size:12px;padding:6px 14px;border-radius:7px;border:1px solid #2c4a3a;
+background:#132019;color:#8ef0c0;cursor:pointer}
+button:hover{background:#1c2f24;color:#fff}
+</style></head><body>
+<h1>走 迷 宫</h1>
+<div class="bar"><span>关卡 <b id="lv">1</b></span><span>步数 <b id="mv">0</b></span><span>时间 <b id="tm">0</b></span>
+<button onclick="gen(level)">换一张</button></div>
+<canvas id="c" width="480" height="480"></canvas>
+<div style="font-size:11.5px;color:#5c718c">方向键/WASD 走 · 走到右上角绿门通关</div>
+<script>
+var c=document.getElementById('c'),x=c.getContext('2d');
+var N=6,S=80,level=1,grid=[],pr=1,pc=1,moves=0,t=0,timer=null;
+function gen(lv){
+  level=lv;
+  N=6+lv*2;
+  if(N>15)N=15;
+  S=480/N|0;
+  grid=[];
+  for(var r=0;r<N;r++){grid.push([]);for(var q=0;q<N;q++)grid[r].push(1)}
+  // 递归回溯
+  var stack=[[1,1]];grid[1][1]=0;
+  while(stack.length){
+    var cur=stack[stack.length-1],r=cur[0],q=cur[1];
+    var nb=[];
+    [[2,0],[-2,0],[0,2],[0,-2]].forEach(function(d){
+      var rr=r+d[0],qq=q+d[1];
+      if(rr>0&&rr<N-1&&qq>0&&qq<N-1&&grid[rr][qq]===1)nb.push([rr,qq,r+d[0]/2,q+d[1]/2]);
+    });
+    if(!nb.length){stack.pop();continue}
+    var nx=nb[(Math.random()*nb.length)|0];
+    grid[nx[0]][nx[1]]=0;grid[nx[2]][nx[3]]=0;
+    stack.push([nx[0],nx[1]]);
+  }
+  grid[N-2][N-2]=0;
+  pr=1;pc=1;moves=0;t=0;clearInterval(timer);
+  document.getElementById('lv').textContent=lv;
+  document.getElementById('mv').textContent=0;
+  document.getElementById('tm').textContent=0;
+  timer=setInterval(function(){t++;document.getElementById('tm').textContent=t},1000);
+  draw();
+}
+function draw(){
+  x.fillStyle='#0b1017';x.fillRect(0,0,480,480);
+  for(var r=0;r<N;r++)for(var q=0;q<N;q++){
+    if(grid[r][q]===1){x.fillStyle='#1b2534';x.fillRect(q*S,r*S,S,S);
+      x.fillStyle='rgba(255,255,255,.05)';x.fillRect(q*S,r*S,S,2);
+    }else{x.fillStyle='#0e141d';x.fillRect(q*S,r*S,S,S)}
+  }
+  // 终点
+  x.fillStyle='#2f9f6f';x.globalAlpha=.85;
+  x.fillRect((N-2)*S+4,(N-2)*S+4,S-8,S-8);
+  x.globalAlpha=1;
+  x.fillStyle='#8ef0c0';x.font='700 13px Microsoft YaHei';x.textAlign='center';
+  x.fillText('出口',(N-2)*S+S/2,(N-2)*S+S/2+5);
+  // 玩家
+  x.fillStyle='#7ec8ff';x.shadowColor='rgba(126,200,255,.8)';x.shadowBlur=14;
+  x.beginPath();x.arc(pc*S+S/2,pr*S+S/2,S*0.28,0,7);x.fill();x.shadowBlur=0;
+}
+function move(dr,dc){
+  var nr=pr+dr,nc=pc+dc;
+  if(nr<0||nr>=N||nc<0||nc>=N||grid[nr][nc]===1)return;
+  pr=nr;pc=nc;moves++;
+  document.getElementById('mv').textContent=moves;
+  if(pr===N-2&&pc===N-2){
+    clearInterval(timer);
+    setTimeout(function(){alert('通关 · '+moves+' 步 · '+t+' 秒');gen(Math.min(level+1,9))},200);
+  }
+  draw();
+}
+document.addEventListener('keydown',function(e){
+  var k=e.key.toLowerCase();
+  var m={arrowup:[-1,0],w:[-1,0],arrowdown:[1,0],s:[1,0],arrowleft:[0,-1],a:[0,-1],arrowright:[0,1],d:[0,1]}[k];
+  if(m){e.preventDefault();move(m[0],m[1])}
+});
+var tsx=0,tsy=0;
+c.addEventListener('touchstart',function(e){tsx=e.touches[0].clientX;tsy=e.touches[0].clientY},{passive:true});
+c.addEventListener('touchend',function(e){
+  var dx=e.changedTouches[0].clientX-tsx,dy=e.changedTouches[0].clientY-tsy;
+  if(Math.abs(dx)<20&&Math.abs(dy)<20)return;
+  if(Math.abs(dx)>Math.abs(dy))move(0,dx>0?1:-1);else move(dy>0?1:-1,0);
+},{passive:true});
+gen(1);
+</script></body></html>

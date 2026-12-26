@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>马赛克漂移 · Pixel Drift 3D</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#0a0c12}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;user-select:none;color:#eaf2ff}
+canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated;image-rendering:crisp-edges}
+#hud{position:fixed;inset:0;pointer-events:none;font-variant-numeric:tabular-nums}
+#hud .box{position:absolute;padding:8px 14px;border-radius:10px;background:rgba(8,12,20,.55);
+ border:1px solid rgba(130,190,255,.18);backdrop-filter:blur(2px)}
+#tl{left:18px;top:16px}
+#tl .sp{font-size:26px;font-weight:800;letter-spacing:1px;color:#8ff0ff;line-height:1}
+#tl .lb{font-size:10px;color:#6d8bab;letter-spacing:2px;margin-top:3px}
+#tc{left:50%;top:16px;transform:translateX(-50%);text-align:center}
+#tc .lp{font-size:15px;font-weight:700;color:#ffd98a;letter-spacing:2px}
+#tc .tm{font-size:11px;color:#7d95b2;margin-top:3px;letter-spacing:1px}
+#tr{right:18px;top:16px;text-align:right}
+#tr .dr{font-size:22px;font-weight:800;color:#ff9ad2;line-height:1}
+#tr .lb{font-size:10px;color:#6d8bab;letter-spacing:2px;margin-top:3px}
+#hint{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);font-size:11.5px;
+ color:#5e7896;letter-spacing:1px;text-align:center;line-height:1.9}
+kbd{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14);border-radius:4px;
+ padding:1px 5px;font-size:10px;color:#a8c2dd}
+#drift{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%) scale(.9);opacity:0;
+ font-size:30px;font-weight:900;letter-spacing:6px;color:#ff9ad2;transition:.2s;
+ text-shadow:0 0 22px rgba(255,90,180,.9)}
+#drift.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#nogl{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+ background:#0a0c12;color:#8fa6c8;font-size:14px;text-align:center;line-height:2;padding:30px}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="hud">
+  <div class="box" id="tl"><div class="sp" id="spd">0</div><div class="lb">KM/H</div></div>
+  <div class="box" id="tc"><div class="lp" id="lap">LAP 1</div><div class="tm" id="tim">0.00s</div></div>
+  <div class="box" id="tr"><div class="dr" id="drf">0</div><div class="lb">DRIFT</div></div>
+  <div id="drift">DRIFT</div>
+  <div id="hint">W/↑ 油门 · S/↓ 刹车 · A/D 方向 · <kbd>空格</kbd> 手刹甩尾 · <kbd>R</kbd> 复位<br>
+  <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 切换马赛克颗粒度</div>
+</div>
+<div id="nogl">这台机器的浏览器没开 WebGL，跑不了 3D。<br>换个浏览器或者打开硬件加速再试。</div>
+<script>
+(function(){
+"use strict";
+var cv=document.getElementById('cv');
+var gl=cv.getContext('webgl',{antialias:false,alpha:false,depth:true,powerPreference:'high-performance'})
+     ||cv.getContext('experimental-webgl',{antialias:false,alpha:false});
+if(!gl){ document.getElementById('nogl').style.display='flex'; return; }
+
+/* ==================== 基础工具 ==================== */
+function sh(type,src){
+  var s=gl.createShader(type);
+  gl.shaderSource(s,src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){
+    console.error(gl.getShaderInfoLog(s));throw new Error('shader');
+  }
+  return s;
+}
+function prog(vs,fs){
+  var p=gl.createProgram();
+  gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));
+  gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)){console.error(gl.getProgramInfoLog(p));throw new Error('link');}
+  return p;
+}
+
+/* 矩阵（列主序） */
+function m4persp(fovy,aspect,near,far){
+  var f=1/Math.tan(fovy/2), nf=1/(near-far);
+  return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+}
+function m4lookAt(ex,ey,ez,cx,cy,cz){
+  var zx=ex-cx,zy=ey-cy,zz=ez-cz;
+  var l=Math.hypot(zx,zy,zz)||1;zx/=l;zy/=l;zz/=l;
+  var xx=zz,xy=0,xz=-zx;                       // up=(0,1,0) 叉乘
+  l=Math.hypot(xx,xy,xz)||1;xx/=l;xy/=l;xz/=l;
+  var yx=zy*xz-zz*xy, yy=zz*xx-zx*xz, yz=zx*xy-zy*xx;
+  return new Float32Array([
+    xx,yx,zx,0,
+    xy,yy,zy,0,
+    xz,yz,zz,0,
+    -(xx*ex+xy*ey+xz*ez), -(yx*ex+yy*ey+yz*ez), -(zx*ex+zy*ey+zz*ez), 1
+  ]);
+}
+function m4mul(a,b){
+  var o=new Float32Array(16);
+  for(var i=0;i<4;i++)for(var j=0;j<4;j++){
+    var s=0;
+    for(var k=0;k<4;k++) s+=a[k*4+j]*b[i*4+k];
+    o[i*4+j]=s;
+  }
+  return o;
+}
+function m4model(x,y,z,h){
+  var c=Math.cos(h),s=Math.sin(h);
+  return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, x,y,z,1]);
+}
+
+/* ==================== 几何构建 ==================== */
+var LX=0.42,LY=0.84,LZ=0.34;
+var WLD=[], CAR=[];
+function push(a,p,r,g,b){ a.push(p[0],p[1],p[2],r,g,b); }
+function shadeOf(a,b,d){
+  var e1x=b[0]-a[0],e1y=b[1]-a[1],e1z=b[2]-a[2];
+  var e2x=d[0]-a[0],e2y=d[1]-a[1],e2z=d[2]-a[2];
+  var nx=e1y*e2z-e1z*e2y, ny=e1z*e2x-e1x*e2z, nz=e1x*e2y-e1y*e2x;
+  var l=Math.hypot(nx,ny,nz)||1;
+  return 0.45+0.55*Math.max(0,(nx*LX+ny*LY+nz*LZ)/l);
+}
+function quad(arr,a,b,c,d,col){
+  var s=shadeOf(a,b,d), r=col[0]*s,g=col[1]*s,bl=col[2]*s;
+  push(arr,a,r,g,bl);push(arr,b,r,g,bl);push(arr,c,r,g,bl);
+  push(arr,a,r,g,bl);push(arr,c,r,g,bl);push(arr,d,r,g,bl);
+}
+function tri(arr,a,b,c,col){
+  var s=shadeOf(a,b,c), r=col[0]*s,g=col[1]*s,bl=col[2]*s;
+  push(arr,a,r,g,bl);push(arr,b,r,g,bl);push(arr,c,r,g,bl);
+}
+function box(arr,cx,cy,cz,sx,sy,sz,col,ry){
+  ry=ry||0;
+  var co=Math.cos(ry),si=Math.sin(ry),hx=sx/2,hy=sy/2,hz=sz/2;
+  var lp=[[-hx,-hy,-hz],[hx,-hy,-hz],[hx,hy,-hz],[-hx,hy,-hz],
+          [-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz]];
+  var p=[];
+  for(var i=0;i<8;i++){
+    var v=lp[i];
+    p.push([cx+v[0]*co+v[2]*si, cy+v[1], cz-v[0]*si+v[2]*co]);
+  }
+  quad(arr,p[4],p[5],p[6],p[7],col);
+  quad(arr,p[1],p[0],p[3],p[2],col);
+  quad(arr,p[5],p[1],p[2],p[6],col);
+  quad(arr,p[0],p[4],p[7],p[3],col);
+  quad(arr,p[7],p[6],p[2],p[3],col);
+  quad(arr,p[0],p[1],p[5],p[4],col);
+}
+function pyramid(arr,cx,cy,cz,hw,h,col){
+  var b0=[cx-hw,cy,cz-hw],b1=[cx+hw,cy,cz-hw],b2=[cx+hw,cy,cz+hw],b3=[cx-hw,cy,cz+hw];
+  var a=[cx,cy+h,cz];
+  tri(arr,a,b1,b0,col);
+  tri(arr,a,b2,b1,col);
+  tri(arr,a,b3,b2,col);
+  tri(arr,a,b0,b3,col);
+  quad(arr,b0,b1,b2,b3,col);
+}
+
+/* ==================== 场景 ==================== */
+var R=62, RW=20, SEG=72, GATES=8;
+
+function buildWorld(){
+  WLD.length=0;
+  // 赛道地面
+  for(var i=0;i<SEG;i++){
+    var a0=i/SEG*Math.PI*2, a1=(i+1)/SEG*Math.PI*2;
+    var ri=R-RW/2, ro=R+RW/2;
+    var p0=[Math.cos(a0)*ri,0.02,Math.sin(a0)*ri];
+    var p1=[Math.cos(a0)*ro,0.02,Math.sin(a0)*ro];
+    var p2=[Math.cos(a1)*ro,0.02,Math.sin(a1)*ro];
+    var p3=[Math.cos(a1)*ri,0.02,Math.sin(a1)*ri];
+    var col=(i%2)?[0.27,0.29,0.34]:[0.31,0.33,0.38];
+    quad(WLD,p0,p3,p2,p1,col);
+  }
+  // 内外白边
+  ringEdge(R-RW/2,0.9,[0.86,0.88,0.92]);
+  ringEdge(R+RW/2,0.9,[0.86,0.88,0.92]);
+  // 中心虚线
+  for(var d=0;d<SEG;d+=2){
+    var b0=d/SEG*Math.PI*2, b1=(d+1)/SEG*Math.PI*2;
+    var ir=R-0.35, or_=R+0.35;
+    quad(WLD,
+      [Math.cos(b0)*ir,0.035,Math.sin(b0)*ir],
+      [Math.cos(b1)*ir,0.035,Math.sin(b1)*ir],
+      [Math.cos(b1)*or_,0.035,Math.sin(b1)*or_],
+      [Math.cos(b0)*or_,0.035,Math.sin(b0)*or_],
+      [0.92,0.9,0.55]);
+  }
+  // 8 个门
+  for(var g=0;g<GATES;g++){
+    var a=g*Math.PI*2/GATES;
+    var ca=Math.cos(a), sa=Math.sin(a);
+    var colr=(g%2)?[0.85,0.25,0.35]:[0.25,0.55,0.9];
+    box(WLD,ca*(R-9.6),3.2,sa*(R-9.6),1.0,6.4,1.0,colr,0);
+    box(WLD,ca*(R+9.6),3.2,sa*(R+9.6),1.0,6.4,1.0,colr,0);
+    box(WLD,ca*R,6.6,sa*R,19.4,0.9,0.9,colr,-a);
+  }
+  // 内侧锥筒
+  for(var c=0;c<36;c++){
+    var ang=c*Math.PI*2/36+0.03;
+    pyramid(WLD,Math.cos(ang)*(R-RW/2-1.6),0,Math.sin(ang)*(R-RW/2-1.6),0.55,1.4,[0.85,0.42,0.12]);
+  }
+  // 看台
+  for(var s=0;s<6;s++){
+    var sa2=s*Math.PI*2/6+0.4;
+    var rr=R+34;
+    box(WLD,Math.cos(sa2)*rr,2.2,Math.sin(sa2)*rr,22,4.4,7,[0.30,0.32,0.40],-sa2);
+    box(WLD,Math.cos(sa2)*rr,4.8,Math.sin(sa2)*rr,22,0.8,7,[0.20,0.22,0.29],-sa2);
+  }
+  // 远景楼群
+  for(var b=0;b<64;b++){
+    var ba=Math.random()*Math.PI*2;
+    var br=95+Math.random()*95;
+    var bh=8+Math.random()*34;
+    var bw=6+Math.random()*10;
+    var g2=0.22+Math.random()*0.16;
+    box(WLD,Math.cos(ba)*br,bh/2,Math.sin(ba)*br,bw,bh,bw*0.9,
+      [g2*1.05,g2,g2*1.25],Math.random()*3);
+  }
+  // 树
+  for(var t=0;t<90;t++){
+    var ta=Math.random()*Math.PI*2;
+    var tr=82+Math.random()*90;
+    var tx=Math.cos(ta)*tr, tz=Math.sin(ta)*tr;
+    if(Math.abs(tr-R)<16) continue;
+    box(WLD,tx,1.2,tz,0.8,2.4,0.8,[0.32,0.24,0.16],0);
+    pyramid(WLD,tx,2.4,tz,2.0,4.4+Math.random()*2.4,[0.16,0.34,0.18]);
+  }
+}
+function ringEdge(r,w,col){
+  for(var i=0;i<SEG;i++){
+    var a0=i/SEG*Math.PI*2, a1=(i+1)/SEG*Math.PI*2;
+    quad(WLD,
+      [Math.cos(a0)*(r-w/2),0.03,Math.sin(a0)*(r-w/2)],
+      [Math.cos(a1)*(r-w/2),0.03,Math.sin(a1)*(r-w/2)],
+      [Math.cos(a1)*(r+w/2),0.03,Math.sin(a1)*(r+w/2)],
+      [Math.cos(a0)*(r+w/2),0.03,Math.sin(a0)*(r+w/2)],
+      col);
+  }
+}
+
+/* 车模型：车身6 + 座舱6 + 轮4 + 尾翼1 + 大灯2 + 影子1 = 20 个面 */
+function buildCar(){
+  CAR.length=0;
+  var body=[0.82,0.20,0.18], cab=[0.14,0.17,0.24], tyre=[0.08,0.08,0.09];
+  // 影子
+  quad(CAR,[-1.5,0.04,-2.6],[1.5,0.04,-2.6],[1.5,0.04,2.6],[-1.5,0.04,2.6],[0.10,0.11,0.13]);
+  // 车身
+  box(CAR,0,0.55,0,2.15,0.6,4.2,body,0);
+  // 座舱
+  box(CAR,0,1.06,-0.35,1.6,0.52,1.75,cab,0);
+  // 四个轮（单面）
+  quad(CAR,[-1.07,0.62,-1.75],[-1.07,0.02,-1.75],[-1.07,0.02,-0.95],[-1.07,0.62,-0.95],tyre);
+  quad(CAR,[-1.07,0.62,0.95],[-1.07,0.02,0.95],[-1.07,0.02,1.75],[-1.07,0.62,1.75],tyre);
+  quad(CAR,[1.07,0.62,-0.95],[1.07,0.02,-0.95],[1.07,0.02,-1.75],[1.07,0.62,-1.75],tyre);
+  quad(CAR,[1.07,0.62,1.75],[1.07,0.02,1.75],[1.07,0.02,0.95],[1.07,0.62,0.95],tyre);
+  // 尾翼
+  quad(CAR,[-1.0,1.02,-1.5],[1.0,1.02,-1.5],[1.0,1.02,-2.1],[-1.0,1.02,-2.1],[0.12,0.12,0.14]);
+  // 大灯
+  quad(CAR,[-0.72,0.42,2.11],[-0.28,0.42,2.11],[-0.28,0.62,2.11],[-0.72,0.62,2.11],[1.0,0.95,0.6]);
+  quad(CAR,[0.28,0.42,2.11],[0.72,0.42,2.11],[0.72,0.62,2.11],[0.28,0.62,2.11],[1.0,0.95,0.6]);
+}
+
+/* ==================== 着色器 ==================== */
+var P_WORLD=prog(
+"attribute vec3 aPos;attribute vec3 aCol;"+
+"uniform mat4 uVP;uniform mat4 uModel;uniform vec3 uCam;"+
+"varying vec3 vCol;varying float vD;"+
+"void main(){vec4 w=uModel*vec4(aPos,1.0);gl_Position=uVP*w;"+
+"vCol=aCol;vD=length(w.xyz-uCam);}",
+"precision mediump float;"+
+"varying vec3 vCol;varying float vD;uniform vec3 uFog;uniform vec2 uFR;"+
+"void main(){float f=clamp((vD-uFR.x)/(uFR.y-uFR.x),0.0,1.0);"+
+"vec3 c=mix(vCol,uFog,f);"+
+"float d=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);"+
+"c=floor(c*22.0+d*0.85)/22.0;"+
+"gl_FragColor=vec4(c,1.0);}");
+
+var P_GROUND=prog(
+"attribute vec3 aPos;uniform mat4 uVP;"+
+"varying vec3 vW;"+
+"void main(){gl_Position=uVP*vec4(aPos,1.0);vW=aPos;}",
+"precision mediump float;"+
+"varying vec3 vW;uniform vec3 uCam;uniform vec3 uFog;uniform vec2 uFR;"+
+"void main(){vec2 g=floor(vW.xz/9.0);float k=mod(g.x+g.y,2.0);"+
+"vec3 c=mix(vec3(0.28,0.41,0.24),vec3(0.34,0.47,0.28),k);"+
+"float dd=length(vW-uCam);"+
+"float f=clamp((dd-uFR.x)/(uFR.y-uFR.x),0.0,1.0);c=mix(c,uFog,f);"+
+"float d=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);"+
+"c=floor(c*22.0+d*0.85)/22.0;"+
+"gl_FragColor=vec4(c,1.0);}");
+
+var P_BLIT=prog(
+"attribute vec2 aP;varying vec2 vUV;"+
+"void main(){vUV=aP*0.5+0.5;gl_Position=vec4(aP,0.0,1.0);}",
+"precision mediump float;varying vec2 vUV;uniform sampler2D uTex;"+
+"void main(){gl_FragColor=texture2D(uTex,vUV);}");
+
+/* ==================== 缓冲 ==================== */
+function makeBuf(arr){
+  var b=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,b);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.STATIC_DRAW);
+  return b;
+}
+buildWorld();buildCar();
+var bufW=makeBuf(WLD), bufC=makeBuf(CAR);
+var bufG=makeBuf([-900,0,-900, 900,0,-900, 900,0,900, -900,0,-900, 900,0,900, -900,0,900]);
+var bufFull=makeBuf([-1,-1, 3,-1, -1,3]);
+
+/* ==================== 低分辨率帧缓冲（马赛克来源） ==================== */
+var fbo=gl.createFramebuffer(), ftex=gl.createTexture(), fdep=gl.createRenderbuffer();
+var RS_HEIGHT=180, texW=1, texH=1;
+function makeTarget(w,h){
+  texW=w;texH=h;
+  gl.bindTexture(gl.TEXTURE_2D,ftex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.bindRenderbuffer(gl.RENDERBUFFER,fdep);
+  gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,ftex,0);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,fdep);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+}
+function resize(){
+  var dpr=Math.min(2,window.devicePixelRatio||1);
+  var w=window.innerWidth, h=window.innerHeight;
+  cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
+  cv.style.width=w+'px';cv.style.height=h+'px';
+  var aspect=w/h;
+  var th=RS_HEIGHT, tw=Math.max(2,Math.round(th*aspect));
+  makeTarget(tw,th);
+  gl.bindTexture(gl.TEXTURE_2D,null);
+  gl.bindRenderbuffer(gl.RENDERBUFFER,null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+}
+window.addEventListener('resize',resize);
+
+/* ==================== 状态 ==================== */
+var keys={};
+var car={x:R,z:0,h:0,vx:0,vz:0,slip:0,speed:0};
+var camX=R-14, camY=9, camZ=-14;
+var lap=1, gate=0, score=0, lapStart=0, elapsed=0, best=0, started=false;
+var fog=[0.60,0.68,0.78], fogNear=70, fogFar=330;
+
+function resetCar(){
+  var a0=-0.25;                       // 起点放在 0 号门之前一点
+  car.x=Math.cos(a0)*R;
+  car.z=Math.sin(a0)*R;
+  car.h=-a0;
+  car.vx=0;car.vz=0;car.slip=0;car.speed=0;
+  gate=0;lap=1;lapStart=elapsed;score=0;
+  camX=car.x-Math.sin(car.h)*15;
+  camY=9;
+  camZ=car.z-Math.cos(car.h)*15;
+}
+
+/* ==================== 输入 ==================== */
+window.addEventListener('keydown',function(e){
+  keys[e.code]=true;
+  if(e.code==='KeyR'){ resetCar(); }
+  if(e.code==='Digit1'){ RS_HEIGHT=130; resize(); }
+  if(e.code==='Digit2'){ RS_HEIGHT=180; resize(); }
+  if(e.code==='Digit3'){ RS_HEIGHT=260; resize(); }
+  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].indexOf(e.code)>=0) e.preventDefault();
+});
+window.addEventListener('keyup',function(e){ keys[e.code]=false; });
+window.addEventListener('blur',function(){ keys={}; });
+
+/* ==================== 物理 ==================== */
+function stepCar(dt){
+  var s=Math.sin(car.h), c=Math.cos(car.h);
+  var fx=s, fz=c, rx=c, rz=-s;
+  var vLong=car.vx*fx+car.vz*fz;
+  var vLat=car.vx*rx+car.vz*rz;
+
+  var up=keys['KeyW']||keys['ArrowUp'];
+  var dn=keys['KeyS']||keys['ArrowDown'];
+  var st=((keys['KeyA']||keys['ArrowLeft'])?1:0)-((keys['KeyD']||keys['ArrowRight'])?1:0);
+  var hb=keys['Space'];
+
+  if(up) vLong+=34*dt;
+  if(dn) vLong-=30*dt;
+  vLong*=Math.exp(-0.55*dt);
+  if(vLong>58) vLong=58;
+  if(vLong<-18) vLong=-18;
+
+  var grip=hb?0.9:7.6;
+  vLat*=Math.exp(-grip*dt);
+
+  car.vx=fx*vLong+rx*vLat;
+  car.vz=fz*vLong+rz*vLat;
+
+  var sp=Math.hypot(car.vx,car.vz);
+  var sf=Math.min(1,sp/9);
+  car.h+=st*2.5*dt*sf*(vLong<0?-1:1)*(hb?1.42:1);
+
+  car.x+=car.vx*dt;
+  car.z+=car.vz*dt;
+
+  // 外圈软墙
+  var rad=Math.hypot(car.x,car.z);
+  if(rad>210){
+    var nx=car.x/rad, nz=car.z/rad;
+    car.x=nx*210; car.z=nz*210;
+    car.vx*=0.4; car.vz*=0.4;
+  }
+  car.speed=sp;
+  car.slip=vLat;
+
+  if(Math.abs(vLat)>5.5&&sp>14) score+=Math.abs(vLat)*dt*4.2;
+}
+
+function checkGate(dt){
+  var ang=Math.atan2(car.z,car.x);
+  var gAng=gate*Math.PI*2/GATES;
+  var d=ang-gAng;
+  while(d>Math.PI) d-=Math.PI*2;
+  while(d<-Math.PI) d+=Math.PI*2;
+  var rad=Math.hypot(car.x,car.z);
+  if(Math.abs(d)<0.16 && rad>R-11 && rad<R+11 && car.speed>5){
+    gate++;
+    if(gate>=GATES){
+      gate=0;
+      var lt=elapsed-lapStart;
+      if(best===0||lt<best) best=lt;
+      lapStart=elapsed;lap++;
+    }
+  }
+}
+
+/* ==================== 渲染 ==================== */
+function drawScene(){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+  gl.viewport(0,0,texW,texH);
+  gl.clearColor(fog[0],fog[1],fog[2],1);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.disable(gl.CULL_FACE);
+
+  var proj=m4persp(62*Math.PI/180, texW/texH, 0.4, 800);
+  var view=m4lookAt(camX,camY,camZ, car.x+Math.sin(car.h)*6, 2.2, car.z+Math.cos(car.h)*6);
+  var vp=m4mul(proj,view);
+
+  // 地面
+  gl.useProgram(P_GROUND);
+  gl.uniformMatrix4fv(gl.getUniformLocation(P_GROUND,'uVP'),false,vp);
+  gl.uniform3f(gl.getUniformLocation(P_GROUND,'uCam'),camX,camY,camZ);
+  gl.uniform3fv(gl.getUniformLocation(P_GROUND,'uFog'),fog);
+  gl.uniform2f(gl.getUniformLocation(P_GROUND,'uFR'),fogNear,fogFar);
+  var loc=gl.getAttribLocation(P_GROUND,'aPos');
+  gl.bindBuffer(gl.ARRAY_BUFFER,bufG);
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc,3,gl.FLOAT,false,0,0);
+  gl.drawArrays(gl.TRIANGLES,0,6);
+  gl.disableVertexAttribArray(loc);
+
+  // 世界
+  gl.useProgram(P_WORLD);
+  var uVP=gl.getUniformLocation(P_WORLD,'uVP');
+  gl.uniformMatrix4fv(uVP,false,vp);
+  gl.uniformMatrix4fv(gl.getUniformLocation(P_WORLD,'uModel'),false,m4model(0,0,0,0));
+  gl.uniform3f(gl.getUniformLocation(P_WORLD,'uCam'),camX,camY,camZ);
+  gl.uniform3fv(gl.getUniformLocation(P_WORLD,'uFog'),fog);
+  gl.uniform2f(gl.getUniformLocation(P_WORLD,'uFR'),fogNear,fogFar);
+  var ap=gl.getAttribLocation(P_WORLD,'aPos');
+  var ac=gl.getAttribLocation(P_WORLD,'aCol');
+  gl.bindBuffer(gl.ARRAY_BUFFER,bufW);
+  gl.enableVertexAttribArray(ap);gl.enableVertexAttribArray(ac);
+  gl.vertexAttribPointer(ap,3,gl.FLOAT,false,24,0);
+  gl.vertexAttribPointer(ac,3,gl.FLOAT,false,24,12);
+  gl.drawArrays(gl.TRIANGLES,0,WLD.length/6);
+
+  // 车
+  gl.uniformMatrix4fv(gl.getUniformLocation(P_WORLD,'uModel'),false,m4model(car.x,0,car.z,car.h));
+  gl.bindBuffer(gl.ARRAY_BUFFER,bufC);
+  gl.vertexAttribPointer(ap,3,gl.FLOAT,false,24,0);
+  gl.vertexAttribPointer(ac,3,gl.FLOAT,false,24,12);
+  gl.drawArrays(gl.TRIANGLES,0,CAR.length/6);
+  gl.disableVertexAttribArray(ap);gl.disableVertexAttribArray(ac);
+
+  // 放大到屏幕
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  gl.viewport(0,0,cv.width,cv.height);
+  gl.disable(gl.DEPTH_TEST);
+  gl.useProgram(P_BLIT);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D,ftex);
+  gl.uniform1i(gl.getUniformLocation(P_BLIT,'uTex'),0);
+  var bp=gl.getAttribLocation(P_BLIT,'aP');
+  gl.bindBuffer(gl.ARRAY_BUFFER,bufFull);
+  gl.enableVertexAttribArray(bp);
+  gl.vertexAttribPointer(bp,2,gl.FLOAT,false,0,0);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.disableVertexAttribArray(bp);
+}
+
+/* ==================== HUD ==================== */
+var $spd=document.getElementById('spd'),$lap=document.getElementById('lap'),
+    $tim=document.getElementById('tim'),$drf=document.getElementById('drf'),
+    $drift=document.getElementById('drift');
+setInterval(function(){
+  $spd.textContent=Math.round(car.speed*3.4);
+  var lt=(lapStart?elapsed-lapStart:elapsed);
+  $lap.textContent='LAP '+lap+(best?'   最佳 '+best.toFixed(2)+'s':'');
+  $tim.textContent=lt.toFixed(2)+'s';
+  $drf.textContent=Math.floor(score);
+  if(Math.abs(car.slip)>5.5&&car.speed>14) $drift.classList.add('on');
+  else $drift.classList.remove('on');
+},80);
+
+/* ==================== 主循环 ==================== */
+var last=0;
+function loop(now){
+  if(!last) last=now;
+  var dt=Math.min(0.05,(now-last)/1000);last=now;
+  elapsed+=dt;
+
+  stepCar(dt);
+  checkGate(dt);
+
+  // 追尾相机
+  var fx=Math.sin(car.h), fz=Math.cos(car.h);
+  var tx=car.x-fx*15, tz=car.z-fz*15, ty=8.5;
+  var k=Math.min(1,dt*5.5);
+  camX+=(tx-camX)*k;
+  camY+=(ty-camY)*k;
+  camZ+=(tz-camZ)*k;
+
+  drawScene();
+  requestAnimationFrame(loop);
+}
+
+resize();
+resetCar();
+elapsed=0;lapStart=0;
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

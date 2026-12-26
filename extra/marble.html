@@ -1,0 +1,144 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>滚球迷宫 3D · 小游戏合集</title><style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#080a10;color:#e8f0ff;font-family:"Microsoft YaHei",system-ui,sans-serif;user-select:none}
+canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;font-size:12.5px}
+#sc{position:absolute;left:18px;top:16px;background:rgba(8,12,18,.72);border:1px solid #263242;border-radius:10px;padding:9px 16px;line-height:1.9}
+#sc b{color:#7ef0e4;font-size:18px}
+#tip{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);color:#7b8ea6;letter-spacing:1px;text-align:center;line-height:1.9}
+#menu{position:fixed;inset:0;background:rgba(5,8,12,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:9}
+#menu h1{font-size:24px;letter-spacing:5px;color:#9de8ff}
+#menu p{font-size:12.5px;color:#7b8ea6;line-height:2;text-align:center}
+.btn{font-family:inherit;font-size:14px;padding:11px 30px;border-radius:10px;border:1px solid #33506b;background:#16232f;color:#9de8ff;cursor:pointer;letter-spacing:2px}
+.btn:hover{background:#1f3346;color:#fff}
+</style></head><body>
+<div id="hud"><div id="sc">第 <b id="lv">1</b> 关 · 时间 <b id="t">0</b>s · 摔进洞 <b id="f">0</b> 次</div>
+<div id="tip">WASD / 方向键 倾斜台面 · 滚进绿色洞口过关 · 小心黑洞</div></div>
+<div id="menu"><h1>滚 球 迷 宫 3D</h1><p>倾斜整块石板，让钢珠滚进绿洞<br>黑洞会吞掉你（重来本关）</p>
+<button class="btn" onclick="startGame()">开始</button></div>
+<script src="../mine-3d/lib/three.min.js"></script>
+<script>
+var scene,camera,renderer,clock=new THREE.Clock();
+var board,ball,level=1,t=0,fails=0,state='play',tiltX=0,tiltZ=0;
+var B={x:0,z:0,vx:0,vz:0,r:0.13};
+var holes=[],goal={x:0,z:0,r:0.2};
+var keys={};
+document.addEventListener('keydown',function(e){keys[e.key.toLowerCase()]=true});
+document.addEventListener('keyup',function(e){keys[e.key.toLowerCase()]=false});
+function mat(c,r,m){return new THREE.MeshStandardMaterial({color:c,roughness:r===undefined?.85:r,metalness:m||0})}
+function startGame(){
+  document.getElementById('menu').style.display='none';
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x080a10);
+  camera=new THREE.PerspectiveCamera(52,innerWidth/innerHeight,0.05,80);
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(innerWidth,innerHeight);
+  document.body.appendChild(renderer.domElement);
+  scene.add(new THREE.HemisphereLight(0xaaccff,0x101318,1.2));
+  var s1=new THREE.DirectionalLight(0xffffff,1.0);s1.position.set(6,14,8);scene.add(s1);
+  board=new THREE.Group();scene.add(board);
+  var slab=new THREE.Mesh(new THREE.BoxGeometry(6,0.24,6),mat(0x3a4a5c,0.85,0.15));
+  slab.position.y=-0.12;board.add(slab);
+  var edge=new THREE.Mesh(new THREE.BoxGeometry(6.2,0.14,6.2),mat(0x24303c,0.9));
+  edge.position.y=-0.26;board.add(edge);
+  for(var i=-2;i<=2;i++){
+    var lx=new THREE.Mesh(new THREE.BoxGeometry(6,0.02,0.05),mat(0x4a5f75,0.9));
+    lx.position.set(0,0.012,i*1.2);board.add(lx);
+    var lz=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.02,6),mat(0x4a5f75,0.9));
+    lz.position.set(i*1.2,0.012,0);board.add(lz);
+  }
+  ball=new THREE.Mesh(new THREE.SphereGeometry(B.r,18,14),mat(0xd8e4f0,0.25,0.95));
+  ball.position.set(0,B.r+0.01,0);board.add(ball);
+  loadLevel(level);
+  window.addEventListener('resize',function(){
+    camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);
+  });
+  clock.start();
+  setInterval(function(){
+    if(state!=='play')return;
+    t++;document.getElementById('t').textContent=t;
+  },1000);
+  tick();
+}
+function loadLevel(n){
+  holes.forEach(function(h){board.remove(h.mesh)});
+  holes=[];
+  if(board.userData.goal)board.remove(board.userData.goal);
+  B.x=-2.2;B.z=2.2;B.vx=0;B.vz=0;
+  ball.position.set(B.x,B.r+0.01,B.z);
+  var count=Math.min(9,2+n);
+  for(var i=0;i<count;i++){
+    var tries=0,hx,hz;
+    do{
+      hx=(Math.random()*4.8-2.4);hz=(Math.random()*4.8-2.4);tries++;
+    }while((Math.hypot(hx-B.x,hz-B.z)<1.0||Math.hypot(hx+2.2,hz-2.2)<1.6)&&tries<40);
+    var hm=new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.19,0.3,20),mat(0x05070a,1));
+    hm.position.set(hx,-0.1,hz);board.add(hm);
+    var ring=new THREE.Mesh(new THREE.TorusGeometry(0.2,0.014,8,22),mat(0x24303c,0.9));
+    ring.rotation.x=Math.PI/2;ring.position.set(hx,0.005,hz);board.add(ring);
+    holes.push({x:hx,z:hz,r:0.19,mesh:hm});
+  }
+  // 目标洞
+  var gx=2.2,gz=-2.2;
+  var gh=new THREE.Mesh(new THREE.CylinderGeometry(0.21,0.21,0.3,20),mat(0x0a2418,1));
+  gh.position.set(gx,-0.1,gz);board.add(gh);
+  var gr=new THREE.Mesh(new THREE.TorusGeometry(0.22,0.02,8,24),new THREE.MeshStandardMaterial({color:0x3fd6a0,emissive:0x1f8f60,roughness:.5}));
+  gr.rotation.x=Math.PI/2;gr.position.set(gx,0.008,gz);board.add(gr);
+  var glow=new THREE.PointLight(0x3fd6a0,1.2,3);glow.position.set(gx,0.4,gz);board.add(glow);
+  board.userData.goal=gh;
+  goal={x:gx,z:gz,r:0.21};
+  document.getElementById('lv').textContent=n;
+  state='play';
+}
+function tick(){
+  requestAnimationFrame(tick);
+  var dt=Math.min(0.045,clock.getDelta());
+  if(!scene)return;
+  var ax=0,az=0;
+  if(keys['w']||keys['arrowup'])az-=1;
+  if(keys['s']||keys['arrowdown'])az+=1;
+  if(keys['a']||keys['arrowleft'])ax-=1;
+  if(keys['d']||keys['arrowright'])ax+=1;
+  tiltX+=(ax*0.20-tiltX)*Math.min(1,dt*6);
+  tiltZ+=(az*0.20-tiltZ)*Math.min(1,dt*6);
+  board.rotation.z=-tiltX;
+  board.rotation.x=tiltZ;
+  if(state==='play'){
+    // 重力分量（旋转后的斜面）
+    B.vx+=Math.sin(tiltX)*7.2*dt;
+    B.vz+=Math.sin(tiltZ)*7.2*dt;
+    B.vx*=0.995;B.vz*=0.995;
+    B.x+=B.vx*dt;B.z+=B.vz*dt;
+    // 边墙
+    if(B.x>2.85){B.x=2.85;B.vx*=-0.35}
+    if(B.x<-2.85){B.x=-2.85;B.vx*=-0.35}
+    if(B.z>2.85){B.z=2.85;B.vz*=-0.35}
+    if(B.z<-2.85){B.z=-2.85;B.vz*=-0.35}
+    ball.position.set(B.x,B.r+0.01,B.z);
+    ball.rotation.z-=B.vx*dt*7;
+    ball.rotation.x+=B.vz*dt*7;
+    // 掉进洞
+    for(var i=0;i<holes.length;i++){
+      if(Math.hypot(B.x-holes[i].x,B.z-holes[i].z)<holes[i].r-0.02){
+        state='dead';fails++;document.getElementById('f').textContent=fails;
+        setTimeout(function(){loadLevel(level)},600);
+        break;
+      }
+    }
+    if(Math.hypot(B.x-goal.x,B.z-goal.z)<goal.r-0.03){
+      state='win';
+      setTimeout(function(){
+        level++;
+        if(level>6){alert('六关全过 · 用时 '+t+' 秒 · 掉洞 '+fails+' 次');location.reload();return}
+        loadLevel(level);
+      },520);
+    }
+  }
+  // 相机
+  camera.position.lerp(new THREE.Vector3(0,7.2,6.6),Math.min(1,dt*2.5));
+  camera.lookAt(0,0,0);
+  renderer.render(scene,camera);
+}
+</script></body></html>

@@ -1,0 +1,65 @@
+﻿<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8"><title>GLB 模型预览</title>
+<style>html,body{margin:0;height:100%;background:#20242a;overflow:hidden}canvas{display:block}
+#ui{position:fixed;left:10px;top:10px;color:#cfe0ff;font:12px/1.6 ui-monospace,monospace;background:#12161c99;padding:8px 10px;border-radius:8px}</style>
+</head><body>
+<div id="ui">GLB 预览 · 拖鼠标转视角 · 滚轮缩放</div>
+<script src="../mine-3d/lib/three.min.js"></script>
+<script src="../mine-3d/lib/GLTFLoader.js"></script>
+<script src="assets/bike-glb.js"></script>
+<script>
+var renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.0;
+document.body.appendChild(renderer.domElement);
+var scene=new THREE.Scene();
+scene.background=new THREE.Color(0x2a3038);
+var camera=new THREE.PerspectiveCamera(40,innerWidth/innerHeight,0.05,100);
+var hemi=new THREE.HemisphereLight(0xdfe9ff,0x33404d,1.1);scene.add(hemi);
+var d1=new THREE.DirectionalLight(0xffffff,2.0);d1.position.set(-2.2,-2.6,3.2);scene.add(d1);
+var d2=new THREE.DirectionalLight(0xbdd6ff,1.0);d2.position.set(2.6,-1.4,1.4);scene.add(d2);
+var d3=new THREE.DirectionalLight(0xffffff,1.4);d3.position.set(1.4,2.8,2.0);scene.add(d3);
+var grid=new THREE.GridHelper(6,30,0x3c4756,0x333c48);scene.add(grid);
+
+var MODEL=null,N={};
+function buf(d){var s=d.slice(d.indexOf(',')+1),b=atob(s),n=b.length,u=new Uint8Array(n);for(var i=0;i<n;i++)u[i]=b.charCodeAt(i);return u.buffer;}
+new THREE.GLTFLoader().parse(buf(window.BIKE_GLB),'',function(g){
+  MODEL=g.scene;scene.add(MODEL);
+  MODEL.traverse(function(o){if(o.isMesh){o.frustumCulled=false;}});
+  ['bikeRoot','steer','forkLower','wheelFront','wheelRear','swing','crank','shockUnit'].forEach(function(k){N[k]=MODEL.getObjectByName(k);});
+  var box=new THREE.Box3().setFromObject(MODEL),sz=new THREE.Vector3();box.getSize(sz);
+  document.getElementById('ui').textContent='GLB OK · 尺寸 '+sz.x.toFixed(2)+' × '+sz.y.toFixed(2)+' × '+sz.z.toFixed(2)+
+    ' m · 节点 '+(N.bikeRoot?'ok':'缺')+' '+(N.forkLower?'forkLower':'')+' '+(N.shockUnit?'shock':'')+' '+(N.wheelRear?'wheelR':'');
+},function(e){document.getElementById('ui').textContent='GLB 失败 '+e;});
+
+var yaw=1.30,pitch=0.14,dist=5.2,look=new THREE.Vector3(0,0.60,-0.10);
+function place(){
+  camera.position.set(look.x+Math.sin(yaw)*dist*Math.cos(pitch),look.y+Math.sin(pitch)*dist,look.z+Math.cos(yaw)*dist*Math.cos(pitch));
+  camera.lookAt(look);
+}
+place();
+var down=false,px=0,py=0;
+addEventListener('pointerdown',function(e){down=true;px=e.clientX;py=e.clientY;});
+addEventListener('pointerup',function(){down=false;});
+addEventListener('pointermove',function(e){if(!down)return;yaw-=(e.clientX-px)*0.006;pitch=Math.max(-0.2,Math.min(1.2,pitch+(e.clientY-py)*0.005));px=e.clientX;py=e.clientY;place();});
+addEventListener('wheel',function(e){dist=Math.max(1.2,Math.min(8,dist+e.deltaY*0.002));place();},{passive:true});
+addEventListener('resize',function(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+// 模拟游戏里 driveModel() 的压缩：1=前叉压到底 2=后胆压到底 0=复位
+var HA=24*Math.PI/180, TRAVEL=0.13, forkBase=null;
+addEventListener('keydown',function(e){
+  var k=e.key;
+  if(k==='1'&&N.forkLower){ if(!forkBase) forkBase=N.forkLower.position.clone();
+    N.forkLower.position.copy(forkBase).add(new THREE.Vector3(0,Math.cos(HA),-Math.sin(HA)).multiplyScalar(TRAVEL)); document.getElementById('ui').textContent='前叉压到底 130mm'; }
+  if(k==='2'&&N.shockUnit){ N.shockUnit.scale.y=0.88; if(N.swing)N.swing.rotation.x=0.09; document.getElementById('ui').textContent='后胆压到底 + 摇臂摆 0.09rad'; }
+  if(k==='0'){
+    if(N.forkLower&&forkBase)N.forkLower.position.copy(forkBase);
+    if(N.shockUnit)N.shockUnit.scale.y=1;
+    if(N.swing)N.swing.rotation.x=0;
+  }
+});
+(function loop(){requestAnimationFrame(loop);renderer.render(scene,camera);})();
+</script>
+</body></html>

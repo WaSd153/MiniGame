@@ -1,0 +1,62 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>记忆翻牌 · 小游戏合集</title><style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{min-height:100vh;background:#0a0b14;color:#e8ecff;font-family:"Microsoft YaHei",system-ui,sans-serif;
+display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;user-select:none;
+background-image:radial-gradient(55% 45% at 50% 0%,rgba(150,110,255,.16),transparent 70%)}
+h1{font-size:19px;letter-spacing:4px;color:#c3a9ff}
+.bar{display:flex;gap:22px;font-size:13px;color:#8d97b8}
+.bar b{color:#ffd479}
+#g{display:grid;grid-template-columns:repeat(4,74px);gap:10px}
+.c{width:74px;height:74px;border-radius:10px;perspective:600px;cursor:pointer}
+.in{position:relative;width:100%;height:100%;transition:transform .34s;transform-style:preserve-3d}
+.c.f .in{transform:rotateY(180deg)}
+.fa,.bk{position:absolute;inset:0;border-radius:10px;display:flex;align-items:center;justify-content:center;
+backface-visibility:hidden;font-size:30px}
+.fa{background:linear-gradient(160deg,#2a2350,#171330);border:2px solid #4a3f7a;color:#6f5fae;font-size:22px}
+.bk{background:linear-gradient(160deg,#1d2a44,#121a2b);transform:rotateY(180deg);
+border:2px solid #3a5273;font-size:32px}
+.c.done .bk{background:linear-gradient(160deg,#173a2a,#102219);border-color:#2f7a52}
+button{font-family:inherit;font-size:12.5px;padding:7px 18px;border-radius:8px;border:1px solid #3b3560;
+background:#191634;color:#c3a9ff;cursor:pointer}
+button:hover{background:#241f45;color:#fff}
+</style></head><body>
+<h1>记 忆 翻 牌</h1>
+<div class="bar"><span>步数 <b id="mv">0</b></span><span>配对 <b id="pr">0/8</b></span><span>时间 <b id="tm">0</b></span>
+<button onclick="reset()">重开</button></div>
+<div id="g"></div>
+<script>
+var ICONS=['🐟','⛏️','🌙','🔮','🦴','🕯️','🪨','🕷️'];
+var deck=[],first=null,lock=false,moves=0,pairs=0,t=0,timer=null,g=document.getElementById('g');
+function reset(){
+  clearInterval(timer);t=0;moves=0;pairs=0;first=null;lock=false;
+  document.getElementById('mv').textContent=0;document.getElementById('pr').textContent='0/8';
+  document.getElementById('tm').textContent=0;
+  deck=ICONS.concat(ICONS).sort(function(){return Math.random()-0.5});
+  g.innerHTML='';
+  deck.forEach(function(ic,i){
+    var d=document.createElement('div');d.className='c';d.dataset.i=i;
+    d.innerHTML='<div class="in"><div class="fa">?</div><div class="bk">'+ic+'</div></div>';
+    d.addEventListener('click',function(){flip(d,ic)});
+    g.appendChild(d);
+  });
+  timer=setInterval(function(){t++;document.getElementById('tm').textContent=t},1000);
+}
+function flip(d,ic){
+  if(lock||d.classList.contains('f')||d.classList.contains('done'))return;
+  d.classList.add('f');
+  if(!first){first={d:d,ic:ic};return}
+  moves++;document.getElementById('mv').textContent=moves;
+  if(first.ic===ic){
+    first.d.classList.add('done');d.classList.add('done');
+    pairs++;document.getElementById('pr').textContent=pairs+'/8';
+    first=null;
+    if(pairs===8){clearInterval(timer);setTimeout(function(){alert('全配对 · '+moves+' 步 · '+t+' 秒')},240)}
+  }else{
+    lock=true;
+    var a=first.d;
+    setTimeout(function(){a.classList.remove('f');d.classList.remove('f');first=null;lock=false},620);
+  }
+}
+reset();
+</script></body></html>

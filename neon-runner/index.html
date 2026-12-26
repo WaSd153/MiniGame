@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>霓虹跑酷 · Neon Runner</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#05060c}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;user-select:none}
+canvas{display:block;width:100vw;height:100vh;touch-action:none}
+#over{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+ flex-direction:column;background:rgba(4,5,12,.78);backdrop-filter:blur(3px);color:#e8f2ff;text-align:center;padding:24px}
+#over.show{display:flex}
+#over h1{font-size:30px;letter-spacing:4px;margin-bottom:6px;
+ background:linear-gradient(90deg,#38e8ff,#c46bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+#over .s{font-size:13px;line-height:2;color:#8fa6c8}
+#over .s b{color:#6ff0ff;font-size:20px}
+#over button{margin-top:22px;padding:12px 34px;border-radius:30px;border:1px solid rgba(90,220,255,.5);
+ background:rgba(60,200,255,.1);color:#9ff2ff;font-size:14px;letter-spacing:2px;font-family:inherit;cursor:pointer}
+#over button:hover{background:rgba(60,200,255,.22)}
+#tip{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);font-size:12px;color:#5f7899;letter-spacing:1px;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="over">
+  <h1>GAME OVER</h1>
+  <div class="s">得分 <b id="fs">0</b><br>距离 <span id="fd">0</span> m · 光球 <span id="fo">0</span></div>
+  <button id="again">再 跑 一 次</button>
+</div>
+<div id="tip">空格 / 点击 起跳 · 空中可二段跳</div>
+<script>
+(function(){
+"use strict";
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+var $over=document.getElementById('over'),$fs=document.getElementById('fs'),
+    $fd=document.getElementById('fd'),$fo=document.getElementById('fo'),$tip=document.getElementById('tip');
+var W=0,H=0,DPR=Math.min(2,window.devicePixelRatio||1);
+function fit(){
+  W=window.innerWidth;H=window.innerHeight;
+  cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+window.addEventListener('resize',fit);fit();
+
+function groundY(){ return H-Math.max(78,H*0.19); }
+
+var P,obs,orbs,plats,cam,nextX,t,stars,trail,alive,orbsGot;
+
+function reset(){
+  P={dist:0,y:0,vy:0,w:26,h:34,onGround:true,jumps:0};
+  P.y=groundY()-P.h;
+  obs=[];orbs=[];plats=[];trail=[];
+  cam=0;nextX=800;t=0;alive=true;orbsGot=0;
+  stars=[];
+  for(var i=0;i<70;i++) stars.push({x:Math.random()*2400,y:Math.random()*H*0.62,s:Math.random()*1.6+0.4,p:Math.random()*0.6+0.15});
+  $over.classList.remove('show');
+}
+reset();
+
+function speed(){ return Math.min(820, 320 + P.dist*0.035); }
+function score(){ return Math.floor(P.dist/10)+orbsGot*5; }
+
+function spawn(){
+  var v=speed();
+  var limit=cam+W+500;
+  while(nextX<limit){
+    var r=Math.random();
+    if(r<0.46){
+      var h=28+Math.random()*44;
+      obs.push({x:nextX,w:24+Math.random()*22,h:h,t:'b'});
+    }else if(r<0.66){
+      obs.push({x:nextX,w:30,h:18,t:'s'});
+    }else if(r<0.86){
+      var py=groundY()-70-Math.random()*110;
+      plats.push({x:nextX,y:py,w:80+Math.random()*70});
+      if(Math.random()<0.8) orbs.push({x:nextX+40,y:py-42,r:9,got:false});
+    }
+    if(Math.random()<0.5){
+      orbs.push({x:nextX+10+Math.random()*80,y:groundY()-50-Math.random()*130,r:9,got:false});
+    }
+    var gap=Math.max(180, 420-v*0.14)+Math.random()*160;
+    nextX+=gap;
+  }
+}
+
+function jump(){
+  if(!alive){ reset(); return; }
+  if(P.jumps<2){
+    P.vy=(P.jumps===0)?-760:-670;
+    P.jumps++;
+    P.onGround=false;
+  }
+}
+
+function die(){
+  if(!alive) return;
+  alive=false;
+  $fs.textContent=score();
+  $fd.textContent=Math.floor(P.dist/10);
+  $fo.textContent=orbsGot;
+  $over.classList.add('show');
+}
+
+function update(dt){
+  if(!alive) return;
+  t+=dt;
+  P.dist+=speed()*dt;
+  cam=P.dist-W*0.26;
+
+  var prevBottom=P.y+P.h;
+  P.vy+=2600*dt;
+  P.y+=P.vy*dt;
+  P.onGround=false;
+
+  var px=P.dist+5,pw=P.w-10,GY=groundY();
+
+  for(var i=0;i<plats.length;i++){
+    var pl=plats[i];
+    var pb=P.y+P.h;
+    if(P.vy>=0 && prevBottom<=pl.y+3 && pb>=pl.y && px+pw>pl.x && px<pl.x+pl.w){
+      P.y=pl.y-P.h;P.vy=0;P.onGround=true;P.jumps=0;
+    }
+  }
+  if(!P.onGround && P.y+P.h>=GY){ P.y=GY-P.h;P.vy=0;P.onGround=true;P.jumps=0; }
+  if(P.y>H+200){ die(); return; }
+
+  // 障碍碰撞
+  for(var j=0;j<obs.length;j++){
+    var o=obs[j];
+    var oy=(o.t==='s')?GY-18:GY-o.h;
+    if(px+pw>o.x+3 && px<o.x+o.w-3 && P.y+P.h>oy+4){
+      die();return;
+    }
+  }
+  // 光球
+  for(var k=0;k<orbs.length;k++){
+    var ob=orbs[k];
+    if(ob.got) continue;
+    var cx=ob.x,cy=ob.y;
+    var dx=(px+pw/2)-cx, dy=(P.y+P.h/2)-cy;
+    if(dx*dx+dy*dy<(ob.r+18)*(ob.r+18)){ ob.got=true;orbsGot++; }
+  }
+
+  // 回收
+  obs=obs.filter(function(o){return o.x+o.w>cam-120;});
+  plats=plats.filter(function(p){return p.x+p.w>cam-120;});
+  orbs=orbs.filter(function(o){return o.x>cam-120;});
+
+  trail.push({x:P.dist,y:P.y,life:0.42});
+  if(trail.length>26) trail.shift();
+  for(var m=0;m<trail.length;m++) trail[m].life-=dt;
+
+  spawn();
+}
+
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);
+ ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+ ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+
+function draw(){
+  var GY=groundY();
+  // 天空
+  var sky=ctx.createLinearGradient(0,0,0,GY);
+  sky.addColorStop(0,'#05060f');
+  sky.addColorStop(0.55,'#0a1024');
+  sky.addColorStop(1,'#141a3a');
+  ctx.fillStyle=sky;ctx.fillRect(0,0,W,GY);
+
+  // 星星
+  for(var i=0;i<stars.length;i++){
+    var s=stars[i];
+    var sx=((s.x-cam*s.p)%2400+2400)%2400;
+    if(sx>W) continue;
+    ctx.globalAlpha=0.35+0.5*Math.abs(Math.sin(t*1.4+i));
+    ctx.fillStyle='#bcd8ff';
+    ctx.fillRect(sx,s.y,s.s,s.s);
+  }
+  ctx.globalAlpha=1;
+
+  // 远山 / 光晕
+  var glow=ctx.createRadialGradient(W*0.7,GY-30,10,W*0.7,GY-30,W*0.6);
+  glow.addColorStop(0,'rgba(90,60,200,.35)');
+  glow.addColorStop(1,'rgba(90,60,200,0)');
+  ctx.fillStyle=glow;ctx.fillRect(0,0,W,GY);
+
+  // 地平线
+  ctx.strokeStyle='rgba(120,220,255,.55)';ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(0,GY);ctx.lineTo(W,GY);ctx.stroke();
+  ctx.strokeStyle='rgba(120,220,255,.15)';
+  ctx.beginPath();ctx.moveTo(0,GY+1);ctx.lineTo(W,GY+1);ctx.stroke();
+
+  // 地面网格
+  ctx.save();
+  ctx.beginPath();ctx.rect(0,GY,W,H-GY);ctx.clip();
+  ctx.strokeStyle='rgba(90,180,255,.22)';ctx.lineWidth=1;
+  var step=70;
+  var off=(-cam*0.9)%step;
+  for(var gx=off;gx<W+step;gx+=step){
+    ctx.beginPath();ctx.moveTo(gx,GY);ctx.lineTo(gx-(H-GY)*0.55,H);ctx.stroke();
+  }
+  for(var gy=GY+14;gy<H;gy+=22){
+    ctx.globalAlpha=Math.max(0,1-(gy-GY)/(H-GY))*0.8;
+    ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(W,gy);ctx.stroke();
+  }
+  ctx.restore();
+  ctx.globalAlpha=1;
+
+  // 平台
+  for(var p1=0;p1<plats.length;p1++){
+    var pl=plats[p1];
+    var sx=pl.x-cam;
+    if(sx>W+50||sx+pl.w<-50) continue;
+    ctx.fillStyle='rgba(80,240,220,.16)';
+    rr(sx,pl.y,pl.w,9,4);ctx.fill();
+    ctx.strokeStyle='rgba(110,255,235,.85)';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(sx,pl.y+1);ctx.lineTo(sx+pl.w,pl.y+1);ctx.stroke();
+  }
+
+  // 障碍
+  for(var o1=0;o1<obs.length;o1++){
+    var o=obs[o1];
+    var ox=o.x-cam;
+    if(ox>W+60||ox+o.w<-60) continue;
+    if(o.t==='b'){
+      var oy=GY-o.h;
+      ctx.fillStyle='rgba(255,70,120,.16)';
+      rr(ox,oy,o.w,o.h,5);ctx.fill();
+      ctx.strokeStyle='rgba(255,90,140,.9)';ctx.lineWidth=2;
+      rr(ox,oy,o.w,o.h,5);ctx.stroke();
+    }else{
+      ctx.beginPath();
+      ctx.moveTo(ox,GY);ctx.lineTo(ox+o.w/2,GY-18);ctx.lineTo(ox+o.w,GY);
+      ctx.closePath();
+      ctx.fillStyle='rgba(255,120,60,.22)';ctx.fill();
+      ctx.strokeStyle='rgba(255,150,80,.95)';ctx.lineWidth=2;ctx.stroke();
+    }
+  }
+
+  // 光球
+  for(var q1=0;q1<orbs.length;q1++){
+    var ob=orbs[q1];
+    if(ob.got) continue;
+    var bx=ob.x-cam;
+    if(bx>W+40||bx<-40) continue;
+    var pr=ob.r+Math.sin(t*4+q1)*1.6;
+    var og=ctx.createRadialGradient(bx,ob.y,0,bx,ob.y,pr*2.6);
+    og.addColorStop(0,'rgba(180,255,255,.95)');
+    og.addColorStop(0.4,'rgba(80,220,255,.5)');
+    og.addColorStop(1,'rgba(80,220,255,0)');
+    ctx.fillStyle=og;ctx.beginPath();ctx.arc(bx,ob.y,pr*2.6,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#e8ffff';ctx.beginPath();ctx.arc(bx,ob.y,pr*0.55,0,Math.PI*2);ctx.fill();
+  }
+
+  // 轨迹
+  for(var m=0;m<trail.length;m++){
+    var tr=trail[m];
+    if(tr.life<=0) continue;
+    var tx=tr.x-cam;
+    ctx.globalAlpha=Math.max(0,tr.life/0.42)*0.32;
+    ctx.fillStyle='#4de6ff';
+    ctx.fillRect(tx,tr.y+4,12,26);
+  }
+  ctx.globalAlpha=1;
+
+  // 玩家
+  var px=P.dist-cam, py=P.y;
+  ctx.shadowColor='rgba(70,230,255,.95)';ctx.shadowBlur=26;
+  var pg=ctx.createLinearGradient(px,py,px,py+P.h);
+  pg.addColorStop(0,'#b6f7ff');
+  pg.addColorStop(1,'#2ab6ff');
+  ctx.fillStyle=pg;
+  rr(px,py,P.w,P.h,7);ctx.fill();
+  ctx.shadowBlur=0;
+  ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=1.2;
+  rr(px,py,P.w,P.h,7);ctx.stroke();
+
+  // HUD
+  ctx.fillStyle='#9fe8ff';
+  ctx.font='700 26px system-ui,sans-serif';ctx.textAlign='left';
+  ctx.fillText(score(),24,48);
+  ctx.font='11px system-ui,sans-serif';ctx.fillStyle='#5d86a8';
+  ctx.fillText('SCORE',24,64);
+  ctx.textAlign='right';ctx.fillStyle='#7fd0ff';ctx.font='700 16px system-ui,sans-serif';
+  ctx.fillText(Math.floor(P.dist/10)+' m',W-24,46);
+  ctx.fillStyle='#5d86a8';ctx.font='11px system-ui,sans-serif';
+  ctx.fillText('光球 '+orbsGot,W-24,64);
+  ctx.textAlign='left';
+}
+
+var last=0;
+function loop(now){
+  if(!last) last=now;
+  var dt=Math.min(0.033,(now-last)/1000);last=now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+window.addEventListener('keydown',function(e){
+  if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){
+    e.preventDefault();
+    jump();
+  }
+});
+cv.addEventListener('pointerdown',function(e){ e.preventDefault(); jump(); });
+document.getElementById('again').addEventListener('click',function(e){ e.stopPropagation(); reset(); });
+})();
+</script>
+</body>
+</html>

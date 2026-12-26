@@ -1,0 +1,78 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>乒乓对打 · 小游戏合集</title><style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{min-height:100vh;background:#05070c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+font-family:"Microsoft YaHei",system-ui,sans-serif;color:#dfe9ff;padding:12px;user-select:none}
+canvas{background:#060a11;border:2px solid #1f2d44;border-radius:8px;box-shadow:0 18px 40px rgba(0,0,0,.7);touch-action:none}
+.bar{font-size:13px;color:#8b9cb8;letter-spacing:2px}
+.bar b{color:#7ef0e4;font-size:18px}
+</style></head><body>
+<canvas id="c" width="640" height="400"></canvas>
+<div class="bar">你 <b id="p1">0</b> : <b id="p2">0</b> 电脑 · 先到 7 分</div>
+<div style="font-size:11.5px;color:#5c718c">W/S 或 ↑↓ 移动球拍 · 鼠标也能控</div>
+<script>
+var c=document.getElementById('c'),x=c.getContext('2d');
+var W=c.width,H=c.height;
+var PH=76,PW=11;
+var p1={y:H/2,vy:0},p2={y:H/2},ball={x:W/2,y:H/2,vx:0,vy:0,r:7,speed:6};
+var s1=0,s2=0,keys={},over=false;
+document.addEventListener('keydown',function(e){keys[e.key.toLowerCase()]=true});
+document.addEventListener('keyup',function(e){keys[e.key.toLowerCase()]=false});
+c.addEventListener('mousemove',function(e){
+  var r=c.getBoundingClientRect();p1.y=(e.clientY-r.top)*(H/r.height);
+});
+c.addEventListener('touchmove',function(e){
+  var r=c.getBoundingClientRect();p1.y=(e.touches[0].clientY-r.top)*(H/r.height);e.preventDefault();
+},{passive:false});
+function serve(dir){
+  ball.x=W/2;ball.y=H/2;
+  var a=(Math.random()*0.7-0.35);
+  ball.vx=dir*ball.speed;ball.vy=ball.speed*a;
+}
+function loop(){
+  requestAnimationFrame(loop);
+  if(keys['w']||keys['arrowup'])p1.y-=7;
+  if(keys['s']||keys['arrowdown'])p1.y+=7;
+  p1.y=Math.max(PH/2,Math.min(H-PH/2,p1.y));
+  // AI：跟着球，但带惯性和误差
+  var target=ball.vx>0?ball.y:H/2;
+  var diff=(target-p2.y);
+  p2.y+=Math.max(-5.2,Math.min(5.2,diff*0.11));
+  p2.y=Math.max(PH/2,Math.min(H-PH/2,p2.y));
+  ball.x+=ball.vx;ball.y+=ball.vy;
+  if(ball.y<ball.r){ball.y=ball.r;ball.vy=-ball.vy}
+  if(ball.y>H-ball.r){ball.y=H-ball.r;ball.vy=-ball.vy}
+  // 玩家拍
+  if(ball.vx<0&&ball.x-ball.r<28+PW&&ball.x>28&&Math.abs(ball.y-p1.y)<PH/2+ball.r){
+    ball.x=28+PW+ball.r;ball.vx=Math.abs(ball.vx)*1.04;
+    ball.vy+=(ball.y-p1.y)*0.09;
+  }
+  // 电脑拍
+  if(ball.vx>0&&ball.x+ball.r>W-28-PW&&ball.x<W-28&&Math.abs(ball.y-p2.y)<PH/2+ball.r){
+    ball.x=W-28-PW-ball.r;ball.vx=-Math.abs(ball.vx)*1.04;
+    ball.vy+=(ball.y-p2.y)*0.07;
+  }
+  var sp=Math.hypot(ball.vx,ball.vy);
+  if(sp>17){ball.vx*=17/sp;ball.vy*=17/sp}
+  if(ball.x<0){s2++;serve(1);document.getElementById('p2').textContent=s2;check()}
+  if(ball.x>W){s1++;serve(-1);document.getElementById('p1').textContent=s1;check()}
+  // draw
+  x.fillStyle='#060a11';x.fillRect(0,0,W,H);
+  x.strokeStyle='rgba(120,180,255,.14)';x.setLineDash([7,9]);
+  x.beginPath();x.moveTo(W/2,0);x.lineTo(W/2,H);x.stroke();x.setLineDash([]);
+  x.fillStyle='#7ec8ff';x.shadowColor='rgba(126,200,255,.7)';x.shadowBlur=14;
+  x.fillRect(28,p1.y-PH/2,PW,PH);
+  x.fillStyle='#ff7a9c';x.shadowColor='rgba(255,122,156,.7)';
+  x.fillRect(W-28-PW,p2.y-PH/2,PW,PH);
+  x.fillStyle='#fff';x.shadowColor='rgba(255,255,255,.8)';x.shadowBlur=16;
+  x.beginPath();x.arc(ball.x,ball.y,ball.r,0,7);x.fill();
+  x.shadowBlur=0;
+}
+function check(){
+  if(s1>=7||s2>=7){
+    over=true;
+    setTimeout(function(){alert(s1>=7?'你赢了 '+s1+':'+s2:'电脑赢了 '+s2+':'+s1);location.reload()},200);
+  }
+}
+serve(1);loop();
+</script></body></html>

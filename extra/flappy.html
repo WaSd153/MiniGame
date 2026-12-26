@@ -1,0 +1,90 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>洞穴飞行 · 小游戏合集</title><style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{min-height:100vh;background:#05080c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+font-family:"Microsoft YaHei",system-ui,sans-serif;color:#dfe9ff;padding:12px;user-select:none}
+canvas{background:#060b11;border:2px solid #1e2c3f;border-radius:8px;box-shadow:0 18px 40px rgba(0,0,0,.7);touch-action:none}
+.bar{font-size:12.5px;color:#8b9cb8;letter-spacing:1px}
+.bar b{color:#ffd479}
+</style></head><body>
+<canvas id="c" width="420" height="560"></canvas>
+<div class="bar">穿过 <b id="sc">0</b> 个 · 最高 <b id="bs">0</b> · 空格/点击 振翅</div>
+<script>
+var c=document.getElementById('c'),x=c.getContext('2d');
+var W=c.width,H=c.height;
+var bird,pipes,score,best=+(localStorage.getItem('cavefly')||0),t,over,started;
+var G=0.42,JUMP=-7.4,PW=64,GAP=150,SP=2.4;
+document.getElementById('bs').textContent=best;
+function reset(){
+  bird={y:H/2,vy:0,r:11,rot:0};
+  pipes=[];score=0;t=0;over=false;started=false;
+  document.getElementById('sc').textContent=0;
+}
+function flap(){if(over){reset();return}started=true;bird.vy=JUMP;}
+document.addEventListener('keydown',function(e){if(e.key===' '||e.key==='ArrowUp'){e.preventDefault();flap()}});
+c.addEventListener('pointerdown',flap);
+function loop(){
+  requestAnimationFrame(loop);
+  x.fillStyle='#060b11';x.fillRect(0,0,W,H);
+  // 洞壁背景
+  for(var i=0;i<7;i++){
+    var bx=(i*83-t*0.6)%W;
+    x.fillStyle='rgba(30,44,62,'+(0.35+0.1*(i%3))+')';
+    x.beginPath();x.arc(bx,60+((i*97)%120),34,0,7);x.fill();
+    x.beginPath();x.arc(bx,H-50-((i*61)%90),40,0,7);x.fill();
+  }
+  if(started&&!over){
+    t++;
+    bird.vy+=G;bird.y+=bird.vy;
+    bird.rot=Math.max(-0.5,Math.min(1.1,bird.vy*0.07));
+    if(t%88===0){
+      var gy=70+Math.random()*(H-GAP-140);
+      pipes.push({x:W+20,gy:gy,ok:false});
+    }
+    pipes.forEach(function(p){p.x-=SP});
+    pipes=pipes.filter(function(p){return p.x>-PW-10});
+    for(var i2=0;i2<pipes.length;i2++){
+      var p=pipes[i2];
+      if(!p.ok&&p.x+PW<bird.r){p.ok=true;score++;document.getElementById('sc').textContent=score}
+      if(bird.r>p.x-bird.r&&bird.r<p.x+PW+bird.r){
+        if(bird.y<p.gy-bird.r||bird.y>p.gy+GAP+bird.r)die();
+      }
+    }
+    if(bird.y>H-16||bird.y<6)die();
+  }
+  // 管道
+  pipes.forEach(function(p){
+    var g1=x.createLinearGradient(p.x,0,p.x+PW,0);
+    g1.addColorStop(0,'#243449');g1.addColorStop(.5,'#31465f');g1.addColorStop(1,'#1a2735');
+    x.fillStyle=g1;
+    x.fillRect(p.x,0,PW,Math.max(0,p.gy));
+    x.fillRect(p.x,p.gy+GAP,PW,H-p.gy-GAP);
+    x.fillStyle='#4a6a88';
+    x.fillRect(p.x-4,Math.max(0,p.gy)-14,PW+8,14);
+    x.fillRect(p.x-4,p.gy+GAP,PW+8,14);
+  });
+  // 鸟
+  x.save();x.translate(78,bird.y);x.rotate(bird.rot);
+  x.fillStyle='#ffd479';x.shadowColor='rgba(255,212,121,.7)';x.shadowBlur=16;
+  x.beginPath();x.ellipse(0,0,13,11,0,0,7);x.fill();
+  x.shadowBlur=0;
+  x.fillStyle='#2b1d00';x.beginPath();x.arc(5,-3,2.2,0,7);x.fill();
+  x.fillStyle='#ff9a3c';x.beginPath();x.moveTo(12,0);x.lineTo(20,4);x.lineTo(12,7);x.closePath();x.fill();
+  x.restore();
+  x.fillStyle='rgba(140,170,200,.55)';x.font='12px Microsoft YaHei';
+  if(!started)x.fillText('空格振翅 · 穿过洞隙',W/2-70,H/2+90);
+  if(over){
+    x.fillStyle='rgba(5,8,12,.82)';x.fillRect(0,0,W,H);
+    x.fillStyle='#ff7a7a';x.font='900 24px Microsoft YaHei';x.textAlign='center';
+    x.fillText('撞了',W/2,H/2-16);
+    x.fillStyle='#9dc9ff';x.font='14px Microsoft YaHei';
+    x.fillText('穿过 '+score+' 个 · 点击或空格重来',W/2,H/2+18);
+  }
+}
+function die(){
+  if(over)return;
+  over=true;
+  if(score>best){best=score;localStorage.setItem('cavefly',best);document.getElementById('bs').textContent=best}
+}
+reset();loop();
+</script></body></html>

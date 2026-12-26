@@ -1,0 +1,75 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>打字保卫战 · 小游戏合集</title><style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{min-height:100vh;background:#06090f;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+font-family:"Consolas","Microsoft YaHei",monospace;color:#dff0ff;padding:12px;user-select:none}
+canvas{background:#070c14;border:2px solid #1e3047;border-radius:8px;box-shadow:0 18px 40px rgba(0,0,0,.7)}
+.bar{font-size:12.5px;color:#8b9cb8;letter-spacing:1px}
+.bar b{color:#ffd479}
+#type{width:520px;max-width:92vw;padding:9px 12px;border-radius:8px;border:1px solid #2b3d57;background:#0d1521;
+color:#9de8ff;font-family:inherit;font-size:14px;outline:none;letter-spacing:2px}
+</style></head><body>
+<canvas id="c" width="520" height="380"></canvas>
+<div class="bar">分数 <b id="sc">0</b> · 漏掉 <b id="miss">0</b>/10 · 关 <b id="lv">1</b></div>
+<input id="type" placeholder="在这里打单词，回车或者打完自动消" autocomplete="off" spellcheck="false">
+<script>
+var c=document.getElementById('c'),x=c.getContext('2d');
+var W=c.width,H=c.height;
+var WORDS=['dark','mine','rock','glow','cave','bone','deep','lamp','dust','iron','chain','skull','shaft','ember','creep','shadow','whisper','tunnel','fossil','candle'];
+var words=[],score=0,miss=0,lv=1,spawnT=0,pt=0,over=false;
+var inp=document.getElementById('type');
+inp.focus();
+function spawn(){
+  var w=WORDS[(Math.random()*WORDS.length)|0];
+  words.push({t:w,x:40+Math.random()*(W-140),y:-10,vy:0.55+lv*0.16,sp:0});
+}
+function upd(){document.getElementById('sc').textContent=score;
+  document.getElementById('miss').textContent=miss;document.getElementById('lv').textContent=lv}
+function loop(){
+  requestAnimationFrame(loop);
+  if(!over){
+    pt++;
+    spawnT++;
+    if(spawnT>Math.max(38,110-lv*10)){spawnT=0;spawn()}
+    words.forEach(function(w){w.y+=w.vy});
+    for(var i=words.length-1;i>=0;i--){
+      if(words[i].y>H-16){words.splice(i,1);miss++;upd();
+        if(miss>=10){over=true;inp.disabled=true;
+          setTimeout(function(){alert('守不住了 · '+score+' 分');location.reload()},220)}}
+    }
+  }
+  x.fillStyle='#070c14';x.fillRect(0,0,W,H);
+  x.strokeStyle='rgba(80,140,255,.06)';
+  for(var i=0;i<W;i+=40){x.beginPath();x.moveTo(i,0);x.lineTo(i,H);x.stroke()}
+  // 底线
+  x.fillStyle='rgba(255,120,90,.5)';x.fillRect(0,H-14,W,2);
+  words.forEach(function(w){
+    x.font='700 17px Consolas,monospace';
+    x.fillStyle=w.sp>0?'#ffe08a':'#8fd7ff';
+    x.shadowColor='rgba(120,210,255,.6)';x.shadowBlur=w.sp>0?12:4;
+    x.fillText(w.t,w.x,w.y);
+    x.shadowBlur=0;
+  });
+  x.fillStyle='rgba(140,170,200,.5)';x.font='12px Consolas,monospace';
+  x.fillText('打完整单词即摧毁 · 漏 10 个结束',12,H-24);
+}
+inp.addEventListener('input',function(){
+  var v=inp.value.trim();
+  if(!v)return;
+  // 高亮匹配中的
+  words.forEach(function(w){w.sp=(w.t.indexOf(v)===0)?1:0});
+  for(var i=0;i<words.length;i++){
+    if(words[i].t===v){
+      var gain=words[i].t.length*2+lv*3;
+      score+=gain;
+      words.splice(i,1);
+      inp.value='';
+      if(score>lv*90&&lv<9)lv++;
+      upd();
+      return;
+    }
+  }
+});
+inp.addEventListener('keydown',function(e){if(e.key==='Enter')inp.value=''});
+upd();loop();
+</script></body></html>

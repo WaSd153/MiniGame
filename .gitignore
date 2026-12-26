@@ -1,0 +1,15 @@
+*.bat
+*.hta
+*.ps1
+*.exe
+*.log
+*.blend
+*.blend1
+*.zip
+__pycache__/
+.DS_Store
+Thumbs.db
+floor13_src/
+bike_model/
+floor13_tools/
+shots/

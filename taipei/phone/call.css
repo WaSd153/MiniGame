@@ -1,0 +1,35 @@
+/* 來電 (phone/call.js): iOS's full-screen incoming call, 393 px design width, over any app. */
+#call{position:absolute;z-index:9;top:0;left:0;width:393px;height:var(--logical-height,842px);transform:scale(var(--screen-scale,1));transform-origin:0 0;
+ color:#fff;font:16px/1.24 -apple-system,BlinkMacSystemFont,"PingFang TC",sans-serif;letter-spacing:-.2px;
+ background:linear-gradient(180deg,#1a1d24d9,#0b0c10f0 70%);backdrop-filter:blur(30px) saturate(1.35);-webkit-backdrop-filter:blur(30px) saturate(1.35);
+ animation:callIn .32s cubic-bezier(.2,.9,.25,1)}
+#call[hidden]{display:none}
+@keyframes callIn{from{opacity:0;transform:scale(var(--screen-scale,1)) translateY(-14px)}}
+#call .callBox{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center}
+#call header{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:118px;text-align:center}
+#call .callKind{font-size:16px;color:#ffffffa6;font-weight:500}
+#call .callName{font-size:37px;font-weight:600;letter-spacing:-.6px;line-height:1.15}
+#call .callTime{min-height:22px;font-size:18px;color:#ffffffb8;font-variant-numeric:tabular-nums}
+#call .callTalk{display:none;gap:34px;margin-top:auto;margin-bottom:46px}
+#call.talking .callTalk,#call.ended .callTalk{display:flex}
+#call.ringing .callKind,#call.ended .callKind{visibility:visible}
+#call footer{display:flex;justify-content:space-between;width:100%;padding:0 52px;margin:auto 0 98px}
+#call.talking footer,#call.ended footer{justify-content:center;margin-top:0}
+#call button{display:flex;flex-direction:column;align-items:center;gap:9px;font-size:14px;font-weight:500;color:#fff;background:none;border:0;padding:0}
+#call button i{display:grid;place-items:center;width:76px;height:76px;border-radius:50%;background:#ffffff2e}
+#call button svg{width:34px;height:34px}
+#call .callRed i{background:#ff3b30}
+#call .callGreen i{background:#34c759}
+#call svg.down{transform:rotate(135deg)}
+#call [data-call=end],#call.talking [data-call=answer],#call.talking [data-call=decline],#call.ended [data-call=answer],#call.ended [data-call=decline]{display:none}
+#call.talking [data-call=end],#call.ended [data-call=end]{display:flex}
+#call.ended{pointer-events:none}
+#call .callTalk button[aria-pressed=true] i{background:#fff;color:#1c1c1f}
+#call .callTalk .slash{opacity:0}
+#call .callTalk [aria-pressed=true] .slash{opacity:1}
+#call.ringing .callGreen i{animation:callPulse 1.4s ease-in-out infinite}
+@keyframes callPulse{50%{box-shadow:0 0 0 10px #34c75933}}
+/* With the phone down, the phone button rings. */
+#phone.ringing{animation:phoneRing 1.1s ease-in-out infinite}
+@keyframes phoneRing{0%,100%{box-shadow:0 0 0 0 #34c759b0;background-color:#34c759}50%{box-shadow:0 0 0 9px #34c75900;background-color:#2fb350}}
+@media(prefers-reduced-motion:reduce){#call,#call.ringing .callGreen i,#phone.ringing{animation:none}#phone.ringing{background-color:#34c759}}

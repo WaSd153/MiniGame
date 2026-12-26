@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>贪吃蛇大作战 · Snake Arena</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden}
+body{
+  font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  user-select:none;color:#243352;
+  background:
+    radial-gradient(70% 55% at 15% 0%,#dbe9ff 0%,transparent 60%),
+    radial-gradient(60% 50% at 90% 10%,#ffe6f0 0%,transparent 55%),
+    linear-gradient(180deg,#eef5ff 0%,#f7fbff 55%,#eef7ff 100%);
+}
+canvas{display:block;width:100vw;height:100vh;touch-action:none}
+#top{position:fixed;left:0;top:0;width:100%;padding:16px 18px 0;display:flex;justify-content:center;gap:10px;
+  pointer-events:none;z-index:5}
+.pill{display:flex;align-items:center;gap:7px;background:#fff;border-radius:999px;padding:8px 16px 8px 12px;
+  box-shadow:0 3px 0 rgba(150,175,220,.28),0 8px 22px rgba(120,150,210,.16);font-weight:800;font-size:16px}
+.pill .ic{font-size:15px;line-height:1}
+.pill.score b{color:#2f7cf6}
+.pill.len b{color:#22b573}
+.pill.kill b{color:#f2603c}
+#logo{position:fixed;left:18px;top:14px;z-index:5;font-size:12px;font-weight:900;letter-spacing:2px;
+  color:#9db2cf;pointer-events:none}
+#lvbar{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:5;
+  background:#fff;border-radius:999px;padding:7px 16px;font-size:12px;font-weight:800;color:#6f86a8;
+  box-shadow:0 3px 0 rgba(150,175,220,.25),0 8px 20px rgba(120,150,210,.14);
+  display:flex;align-items:center;gap:7px;white-space:nowrap}
+#lvbar .dot{width:9px;height:9px;border-radius:50%;background:#cfe0f7;transition:.25s}
+#lvbar .dot.on{background:#43d17f;box-shadow:0 0 8px rgba(67,209,127,.7)}
+#pad{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:6;
+  display:grid;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(2,54px);gap:8px}
+#pad button{border:none;border-radius:16px;background:#fff;color:#4b6b98;font-size:19px;font-weight:900;
+  box-shadow:0 3px 0 #d7e2f5,0 6px 16px rgba(120,150,210,.16);cursor:pointer}
+#pad button:active{transform:translateY(2px);box-shadow:0 1px 0 #d7e2f5}
+#pad .u{grid-area:1/2} #pad .l{grid-area:2/1} #pad .d{grid-area:2/2} #pad .r{grid-area:2/3}
+#hint{position:fixed;bottom:20px;right:20px;z-index:5;font-size:12px;color:#9db2cf;font-weight:700;line-height:1.9;text-align:right}
+@media (hover:hover) and (pointer:fine){ #pad{display:none} }
+@media (hover:none){ #hint{display:none} #lvbar{bottom:142px} }
+.overlay{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;
+  background:rgba(232,241,255,.7);backdrop-filter:blur(7px);padding:22px}
+.overlay.show{display:flex}
+.card{width:min(360px,100%);background:#fff;border-radius:28px;padding:26px 24px 22px;text-align:center;
+  box-shadow:0 10px 0 rgba(176,197,231,.35),0 26px 60px rgba(110,145,205,.28);
+  animation:pop .28s cubic-bezier(.2,1.4,.4,1)}
+@keyframes pop{from{transform:scale(.86);opacity:0}to{transform:scale(1);opacity:1}}
+.card h1{font-size:27px;font-weight:900;letter-spacing:1px;line-height:1.28;
+  background:linear-gradient(100deg,#2f7cf6,#43d17f 55%,#f9b234);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.card .sub{margin-top:9px;font-size:12.5px;color:#93a8c6;font-weight:700;line-height:1.85}
+.card .big{font-size:52px;font-weight:900;color:#2f7cf6;line-height:1.1;margin:10px 0 2px}
+.card .rows{display:flex;gap:8px;margin:14px 0 4px}
+.card .rows div{flex:1;background:#f2f7ff;border-radius:14px;padding:9px 4px;font-size:11px;color:#8ba1c1;font-weight:800}
+.card .rows div b{display:block;font-size:19px;color:#35507a;margin-top:2px}
+.btn{margin-top:16px;width:100%;border:none;border-radius:18px;padding:15px 0;font-size:16px;font-weight:900;
+  color:#fff;letter-spacing:2px;cursor:pointer;font-family:inherit;
+  background:linear-gradient(180deg,#5b9bff,#2f7cf6);box-shadow:0 5px 0 #2568d8}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 #2568d8}
+.chips{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin-top:14px}
+.chips span{background:#f2f7ff;color:#6f86a8;font-size:11px;font-weight:800;padding:6px 11px;border-radius:999px}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="logo">SNAKE ARENA</div>
+<div id="top">
+  <div class="pill score"><span class="ic">🍎</span><b id="uiScore">0</b></div>
+  <div class="pill len"><span class="ic">📏</span><b id="uiLen">5</b></div>
+  <div class="pill kill"><span class="ic">💥</span><b id="uiKill">0</b></div>
+</div>
+<div id="lvbar">体型 <span class="dot on" id="d1"></span><span class="dot" id="d2"></span><span class="dot" id="d3"></span><span class="dot" id="d4"></span></div>
+<div id="pad">
+  <button class="u" data-d="u">▲</button>
+  <button class="l" data-d="l">◀</button>
+  <button class="d" data-d="d">▼</button>
+  <button class="r" data-d="r">▶</button>
+</div>
+<div id="hint">方向键 / WASD 转弯<br>让别人撞上你的身体</div>
+
+<div class="overlay show" id="ovMenu">
+  <div class="card">
+    <h1>贪吃蛇<br>大作战</h1>
+    <div class="sub">吃苹果变长，长到一定程度体型变大<br>别的蛇撞上你的身体就会死，尸体全变成食物</div>
+    <div class="chips"><span>🍎 吃苹果</span><span>💥 撞死 AI</span><span>📈 体型升级</span></div>
+    <button class="btn" id="btnStart">开 始 游 戏</button>
+  </div>
+</div>
+
+<div class="overlay" id="ovOver">
+  <div class="card">
+    <h1 id="overTitle">被撞了！</h1>
+    <div class="big" id="overScore">0</div>
+    <div class="sub" style="margin-top:0">本局得分</div>
+    <div class="rows">
+      <div>长度<b id="overLen">0</b></div>
+      <div>击杀<b id="overKill">0</b></div>
+      <div>体型<b id="overLv">1</b></div>
+    </div>
+    <button class="btn" id="btnAgain">再 来 一 局</button>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+var $score=document.getElementById('uiScore'),$len=document.getElementById('uiLen'),
+    $kill=document.getElementById('uiKill'),$ovMenu=document.getElementById('ovMenu'),
+    $ovOver=document.getElementById('ovOver'),$overTitle=document.getElementById('overTitle'),
+    $overScore=document.getElementById('overScore'),$overLen=document.getElementById('overLen'),
+    $overKill=document.getElementById('overKill'),$overLv=document.getElementById('overLv');
+
+var COLS=32, ROWS=22, TOP=86, BOTTOM=128;
+var cell=20, boardX=0, boardY=0, boardW=0, boardH=0;
+var DPR=Math.min(2,window.devicePixelRatio||1);
+var W=0,H=0;
+var bgCv=null;
+
+function bakeDots(){
+  bgCv=document.createElement('canvas');
+  bgCv.width=Math.max(1,Math.round(boardW*DPR));
+  bgCv.height=Math.max(1,Math.round(boardH*DPR));
+  var b=bgCv.getContext('2d');
+  b.clearRect(0,0,bgCv.width,bgCv.height);
+  b.setTransform(DPR,0,0,DPR,0,0);
+  b.fillStyle='#e8f0fb';
+  var r=Math.max(1,cell*0.055);
+  for(var y=0;y<ROWS;y++){
+    for(var x=0;x<COLS;x++){
+      b.beginPath();
+      b.arc(x*cell+cell/2,y*cell+cell/2,r,0,6.283);
+      b.fill();
+    }
+  }
+}
+
+function fit(){
+  var w=window.innerWidth, h=window.innerHeight;
+  cv.width=Math.round(w*DPR);cv.height=Math.round(h*DPR);
+  cv.style.width=w+'px';cv.style.height=h+'px';
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  var availW=w-28, availH=h-TOP-BOTTOM;
+  cell=Math.max(7,Math.floor(Math.min(availW/COLS,availH/ROWS)));
+  boardW=cell*COLS;boardH=cell*ROWS;
+  boardX=Math.round((w-boardW)/2);
+  boardY=Math.round(TOP+(availH-boardH)/2);
+  W=w;H=h;
+  bakeDots();
+}
+
+/* ================= 数据 ================= */
+var snakes=[],foods=[],player=null,respawns=[];
+var score=0,kills=0,level=0,len=5;
+var state='menu',acc=0,tickMs=132,tAll=0;
+var AI_COLORS=['#ff7a59','#a06bff','#ffb020','#38bdf8','#ff5fa2','#7ecb5a'];
+var TARGET_AI=5;
+
+function K(x,y){ return x*1000+y; }
+
+function buildOcc(skipTails){
+  var m={};
+  for(var i=0;i<snakes.length;i++){
+    var s=snakes[i];
+    if(!s.alive) continue;
+    var n=s.cells.length;
+    for(var j=0;j<n;j++){
+      if(skipTails && j===n-1 && s.pending<=0) continue;
+      m[K(s.cells[j].x,s.cells[j].y)]=s;
+    }
+  }
+  return m;
+}
+function freeCell(){
+  var occ=buildOcc(false);
+  for(var i=0;i<600;i++){
+    var x=(Math.random()*COLS)|0, y=(Math.random()*ROWS)|0;
+    if(!occ[K(x,y)]) return {x:x,y:y};
+  }
+  return {x:(COLS>>1),y:(ROWS>>1)};
+}
+function addFood(x,y){
+  if(x<0||x>=COLS||y<0||y>=ROWS) return;
+  foods.push({x:x,y:y,ph:Math.random()*6.283});
+}
+function randomFood(){
+  var c=freeCell();addFood(c.x,c.y);
+}
+
+function spawnPlayer(){
+  var cx=COLS>>1, cy=ROWS>>1;
+  player={isPlayer:true,cells:[],dir:{x:1,y:0},q:[],color:'#3ad07e',head:'#54e894',alive:true,pending:0};
+  for(var i=0;i<5;i++) player.cells.push({x:cx-i,y:cy});
+  snakes.push(player);
+}
+function spawnAI(){
+  var c=freeCell();
+  var dirs=[{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}];
+  var d=dirs[(Math.random()*4)|0];
+  var n=4+((Math.random()*5)|0);
+  var col=AI_COLORS[(Math.random()*AI_COLORS.length)|0];
+  var s={isPlayer:false,cells:[],dir:d,q:[],color:col,head:col,alive:true,pending:0,
+         aggro:0.25+Math.random()*0.75};
+  for(var i=0;i<n;i++){
+    var x=Math.max(0,Math.min(COLS-1,c.x-d.x*i));
+    var y=Math.max(0,Math.min(ROWS-1,c.y-d.y*i));
+    s.cells.push({x:x,y:y});
+  }
+  snakes.push(s);
+}
+function aliveAI(){
+  var n=0;
+  for(var i=0;i<snakes.length;i++) if(snakes[i].alive&&!snakes[i].isPlayer) n++;
+  return n;
+}
+
+function buildScene(){
+  snakes=[];foods=[];respawns=[];
+  spawnPlayer();
+  for(var i=0;i<TARGET_AI;i++) spawnAI();
+  for(var f=0;f<30;f++) randomFood();
+}
+function startGame(){
+  score=0;kills=0;level=0;len=5;tickMs=132;acc=0;
+  buildScene();
+  state='play';
+  $ovMenu.classList.remove('show');
+  $ovOver.classList.remove('show');
+  syncHud(true);
+}
+
+/* ================= 输入 ================= */
+var DIRS={u:{x:0,y:-1},d:{x:0,y:1},l:{x:-1,y:0},r:{x:1,y:0}};
+function setDir(s,d){
+  var last=s.q.length?s.q[s.q.length-1]:s.dir;
+  if(d.x===-last.x&&d.y===-last.y) return;
+  if(d.x===last.x&&d.y===last.y) return;
+  if(s.q.length<2) s.q.push(d);
+}
+window.addEventListener('keydown',function(e){
+  var d=null;
+  if(e.code==='ArrowUp'||e.code==='KeyW') d=DIRS.u;
+  else if(e.code==='ArrowDown'||e.code==='KeyS') d=DIRS.d;
+  else if(e.code==='ArrowLeft'||e.code==='KeyA') d=DIRS.l;
+  else if(e.code==='ArrowRight'||e.code==='KeyD') d=DIRS.r;
+  if(d){
+    e.preventDefault();
+    if(state==='play'&&player&&player.alive) setDir(player,d);
+  }else if(e.code==='Space'||e.code==='Enter'){
+    if(state!=='play'){ e.preventDefault(); startGame(); }
+  }
+});
+document.getElementById('pad').addEventListener('click',function(e){
+  var b=e.target.closest?e.target.closest('button'):null;
+  if(!b) return;
+  if(state!=='play'||!player||!player.alive) return;
+  setDir(player,DIRS[b.getAttribute('data-d')]);
+});
+var tx=0,ty=0;
+cv.addEventListener('pointerdown',function(e){ tx=e.clientX;ty=e.clientY; });
+cv.addEventListener('pointerup',function(e){
+  if(state!=='play'||!player||!player.alive) return;
+  var dx=e.clientX-tx, dy=e.clientY-ty;
+  if(Math.abs(dx)<16&&Math.abs(dy)<16) return;
+  if(Math.abs(dx)>Math.abs(dy)) setDir(player,dx>0?DIRS.r:DIRS.l);
+  else setDir(player,dy>0?DIRS.d:DIRS.u);
+});
+document.getElementById('btnStart').addEventListener('click',startGame);
+document.getElementById('btnAgain').addEventListener('click',startGame);
+
+/* ================= AI ================= */
+function aiThink(s){
+  var head=s.cells[0];
+  var occ=buildOcc(true);
+  var nearFood=1e9, tf=null;
+  for(var i=0;i<foods.length;i++){
+    var fd=foods[i];
+    var d2=Math.abs(fd.x-head.x)+Math.abs(fd.y-head.y);
+    if(d2<nearFood){ nearFood=d2; tf=fd; }
+  }
+  var aggro=s.aggro||0.5;
+  var cand=[{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}];
+  var best=null,bestSc=-1e9;
+  for(var c=0;c<4;c++){
+    var d=cand[c];
+    if(d.x===-s.dir.x&&d.y===-s.dir.y) continue;
+    var nx=head.x+d.x, ny=head.y+d.y;
+    if(nx<0||nx>=COLS||ny<0||ny>=ROWS) continue;
+    var sc=10;
+    // 前方 3 格避障（越莽的蛇越少躲）
+    for(var k=1;k<=3;k++){
+      var px=head.x+d.x*k, py=head.y+d.y*k;
+      if(px<0||px>=COLS||py<0||py>=ROWS){ sc-=26;break; }
+      if(occ[K(px,py)]) sc-=(18-aggro*9)/k;
+    }
+    // 觅食
+    if(tf){
+      var before=Math.abs(tf.x-head.x)+Math.abs(tf.y-head.y);
+      var after=Math.abs(tf.x-nx)+Math.abs(tf.y-ny);
+      if(after<before) sc+=7;
+    }
+    // 越莽的蛇越爱往你身上凑
+    if(player&&player.alive){
+      var ph=player.cells[0];
+      var pd=Math.abs(ph.x-nx)+Math.abs(ph.y-ny);
+      if(pd<9) sc+=(1+aggro*1.6)*(9-pd)*0.5;
+    }
+    sc+=Math.random()*4;
+    if(sc>bestSc){ bestSc=sc;best=d; }
+  }
+  if(best) setDir(s,best);
+}
+
+/* ================= 主逻辑 ================= */
+function levelOf(n){ return n>=48?3:(n>=30?2:(n>=14?1:0)); }
+
+function tick(){
+  // 1 方向
+  for(var i=0;i<snakes.length;i++){
+    var s=snakes[i];
+    if(!s.alive) continue;
+    if(!s.isPlayer) aiThink(s);
+    if(s.q.length) s.dir=s.q.shift();
+  }
+  // 2 新头
+  var heads=[];
+  for(var j=0;j<snakes.length;j++){
+    var sn=snakes[j];
+    if(!sn.alive){ heads.push(null);continue; }
+    var h=sn.cells[0];
+    heads.push({x:h.x+sn.dir.x,y:h.y+sn.dir.y,s:sn,owner:null});
+  }
+  var occ=buildOcc(true);
+  // 3 判定
+  var dead=[];
+  for(var k=0;k<heads.length;k++){
+    var hd=heads[k];
+    if(!hd) continue;
+    if(hd.x<0||hd.x>=COLS||hd.y<0||hd.y>=ROWS){ dead.push(k);continue; }
+    var ow=occ[K(hd.x,hd.y)];
+    if(ow){ hd.owner=ow; dead.push(k); }
+  }
+  for(var a=0;a<heads.length;a++){
+    if(!heads[a]||dead.indexOf(a)>=0) continue;
+    for(var b=a+1;b<heads.length;b++){
+      if(!heads[b]||dead.indexOf(b)>=0) continue;
+      if(heads[a].x===heads[b].x&&heads[a].y===heads[b].y){
+        dead.push(a);dead.push(b);
+      }
+    }
+  }
+  // 4 结算死亡
+  var playerDied=false;
+  for(var d=0;d<dead.length;d++){
+    var sn2=heads[dead[d]].s;
+    if(!sn2.alive) continue;
+    sn2.alive=false;
+    // 尸体变食物
+    for(var q=0;q<sn2.cells.length;q++) addFood(sn2.cells[q].x,sn2.cells[q].y);
+    if(sn2.isPlayer){ playerDied=true; }
+    else{
+      var byPlayer=(heads[dead[d]].owner===player);
+      if(byPlayer){ kills++;score+=15; }
+      respawns.push(1.6+Math.random()*1.0);
+    }
+  }
+  // 5 活着的蛇前进
+  for(var m=0;m<snakes.length;m++){
+    var sm=snakes[m];
+    if(!sm.alive||!heads[m]||dead.indexOf(m)>=0) continue;
+    var nh=heads[m];
+    sm.cells.unshift({x:nh.x,y:nh.y});
+    var ate=-1;
+    for(var f=0;f<foods.length;f++){
+      if(foods[f].x===nh.x&&foods[f].y===nh.y){ ate=f;break; }
+    }
+    if(ate>=0){
+      foods.splice(ate,1);
+      sm.pending+=2;
+      if(sm.isPlayer) score+=1;
+    }
+    if(sm.pending>0) sm.pending--;
+    else sm.cells.pop();
+  }
+  // 6 清理 / 补给
+  snakes=snakes.filter(function(x){ return x.alive||x.isPlayer; });
+  while(foods.length<22) randomFood();
+  for(var r=respawns.length-1;r>=0;r--){
+    respawns[r]-=tickMs/1000;
+    if(respawns[r]<=0){
+      respawns.splice(r,1);
+      if(aliveAI()<TARGET_AI) spawnAI();
+    }
+  }
+  if(aliveAI()<TARGET_AI&&respawns.length===0) respawns.push(1.5);
+  if(Math.random()<0.18) randomFood();
+
+  // 7 玩家状态
+  if(player){
+    len=player.cells.length;
+    var nl=levelOf(score);
+    if(nl!==level){ level=nl; tickMs=Math.max(94,132-level*12); }
+  }
+  syncHud();
+  if(playerDied) gameOver();
+}
+
+/* ================= 绘制 ================= */
+function rr(x,y,w,h,r){
+  if(r>w/2) r=w/2;
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+}
+function drawBoard(){
+  ctx.clearRect(0,0,W,H);
+  ctx.save();
+  ctx.shadowColor='rgba(120,150,210,.20)';ctx.shadowBlur=26;ctx.shadowOffsetY=10;
+  ctx.fillStyle='#ffffff';
+  rr(boardX,boardY,boardW,boardH,22);ctx.fill();
+  ctx.restore();
+  if(bgCv) ctx.drawImage(bgCv,boardX,boardY,boardW,boardH);
+  ctx.strokeStyle='#e2ecfa';ctx.lineWidth=2;
+  rr(boardX+1,boardY+1,boardW-2,boardH-2,21);ctx.stroke();
+}
+function drawFood(){
+  for(var i=0;i<foods.length;i++){
+    var f=foods[i];
+    var pulse=1+Math.sin(tAll*4+f.ph)*0.10;
+    var cx=boardX+f.x*cell+cell/2, cy=boardY+f.y*cell+cell/2;
+    var r=cell*0.25*pulse;
+    ctx.fillStyle='#ff6b6b';
+    ctx.beginPath();ctx.arc(cx,cy,r,0,6.283);ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.78)';
+    ctx.beginPath();ctx.arc(cx-r*0.3,cy-r*0.32,r*0.32,0,6.283);ctx.fill();
+  }
+}
+function drawSnake(s){
+  var isP=s.isPlayer;
+  var pad=cell*(isP?(0.115-level*0.020):0.115);
+  var sz=cell-pad*2;
+  var n=s.cells.length;
+  for(var i=n-1;i>=0;i--){
+    var c=s.cells[i];
+    var x=boardX+c.x*cell+pad, y=boardY+c.y*cell+pad;
+    var gw=(i===0)?cell*0.045:0;
+    ctx.fillStyle=(i===0)?s.head:s.color;
+    ctx.globalAlpha=i>0?(0.74+0.26*(1-i/Math.max(1,n))):1;
+    rr(x-gw,y-gw,sz+gw*2,sz+gw*2,Math.min(sz+gw*2,sz*0.46));
+    ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  var h=s.cells[0];
+  if(!h) return;
+  var hx=boardX+h.x*cell+cell/2, hy=boardY+h.y*cell+cell/2;
+  var dx=s.dir.x, dy=s.dir.y;
+  var px=-dy, py=dx;                    // 垂直于朝向
+  var fx=hx+dx*cell*0.13, fy=hy+dy*cell*0.13;
+  var ox=px*cell*0.17, oy=py*cell*0.17;
+  var er=Math.max(1.7,cell*0.085);
+  ctx.fillStyle='#ffffff';
+  ctx.beginPath();ctx.arc(fx+ox,fy+oy,er,0,6.283);ctx.fill();
+  ctx.beginPath();ctx.arc(fx-ox,fy-oy,er,0,6.283);ctx.fill();
+  ctx.fillStyle='#25334a';
+  ctx.beginPath();ctx.arc(fx+ox+dx*er*0.35,fy+oy+dy*er*0.35,er*0.52,0,6.283);ctx.fill();
+  ctx.beginPath();ctx.arc(fx-ox+dx*er*0.35,fy-oy+dy*er*0.35,er*0.52,0,6.283);ctx.fill();
+}
+function draw(){
+  drawBoard();
+  drawFood();
+  for(var i=0;i<snakes.length;i++) if(snakes[i].alive&&!snakes[i].isPlayer) drawSnake(snakes[i]);
+  for(var j=0;j<snakes.length;j++) if(snakes[j].alive&&snakes[j].isPlayer) drawSnake(snakes[j]);
+  var g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.42,W/2,H/2,Math.max(W,H)*0.8);
+  g.addColorStop(0,'rgba(255,255,255,0)');
+  g.addColorStop(1,'rgba(196,214,240,.40)');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+}
+
+/* ================= HUD ================= */
+var lastS=-1,lastL=-1,lastKill=-1,lastLv=-1;
+function syncHud(force){
+  if(score!==lastS||force){ $score.textContent=score;lastS=score; }
+  if(len!==lastL||force){ $len.textContent=len;lastL=len; }
+  if(kills!==lastKill||force){ $kill.textContent=kills;lastKill=kills; }
+  if(level!==lastLv||force){
+    for(var i=0;i<4;i++){
+      var el=document.getElementById('d'+(i+1));
+      if(el) el.className='dot'+(i<=level?' on':'');
+    }
+    lastLv=level;
+  }
+}
+function gameOver(){
+  state='over';
+  $overScore.textContent=score;
+  $overLen.textContent=len;
+  $overKill.textContent=kills;
+  $overLv.textContent=level+1;
+  $overTitle.textContent=kills>0?'壮烈牺牲！':'被撞了！';
+  $ovOver.classList.add('show');
+}
+
+/* ================= 主循环 ================= */
+var last=0;
+function loop(now){
+  if(!last) last=now;
+  var dt=Math.min(120,now-last);last=now;
+  tAll+=dt/1000;
+  if(state==='play'){
+    acc+=dt;
+    var guard=0;
+    while(acc>=tickMs&&guard<4){ acc-=tickMs;tick();guard++; if(state!=='play') break; }
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+/* ================= 启动 ================= */
+fit();
+window.addEventListener('resize',fit);
+buildScene();          // 菜单背后的静态棋盘
+syncHud(true);
+$ovMenu.classList.add('show');
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

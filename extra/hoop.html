@@ -1,0 +1,195 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>投篮机 3D · 小游戏合集</title><style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#0a0d13;color:#e8f0ff;font-family:"Microsoft YaHei",system-ui,sans-serif;user-select:none}
+canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;font-size:12.5px}
+#sc{position:absolute;left:18px;top:16px;background:rgba(8,12,18,.72);border:1px solid #263242;border-radius:10px;padding:9px 16px}
+#sc b{color:#7ef0e4;font-size:20px}
+#pw{position:absolute;right:22px;bottom:26px;width:16px;height:180px;border-radius:9px;background:rgba(8,12,18,.8);
+border:1px solid #263242;overflow:hidden}
+#pw i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(0deg,#3fd6a0,#ffd479,#ff7a5b);height:0}
+#tip{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);color:#7b8ea6;letter-spacing:1px;text-align:center;line-height:1.9}
+#pop{position:absolute;left:50%;top:24%;transform:translateX(-50%);font-size:30px;font-weight:900;color:#ffd479;opacity:0;transition:opacity .25s}
+#pop.on{opacity:1}
+#menu{position:fixed;inset:0;background:rgba(5,8,12,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:9}
+#menu h1{font-size:24px;letter-spacing:5px;color:#9de8ff}
+#menu p{font-size:12.5px;color:#7b8ea6;line-height:2;text-align:center}
+.btn{font-family:inherit;font-size:14px;padding:11px 30px;border-radius:10px;border:1px solid #33506b;background:#16232f;color:#9de8ff;cursor:pointer;letter-spacing:2px}
+.btn:hover{background:#1f3346;color:#fff}
+</style></head><body>
+<div id="hud">
+  <div id="sc">进球 <b id="s">0</b> / 10 · 连中 <b id="cb">0</b></div>
+  <div id="pw"><i id="pwi"></i></div>
+  <div id="tip">A/D 调整左右 · 按住空格蓄力，松开出手 · 空心球双倍</div>
+  <div id="pop"></div>
+</div>
+<div id="menu"><h1>投 篮 机 3D</h1><p>十次机会，瞄准篮筐投进去<br>蓄力越满越高，但太满会砸板</p>
+<button class="btn" onclick="startGame()">开始</button></div>
+<script src="../mine-3d/lib/three.min.js"></script>
+<script>
+var scene,camera,renderer,clock=new THREE.Clock();
+var ball,hoop,rimY=3.05,rimR=0.23;
+var shots=10,score=0,combo=0,aimX=0,power=0,charging=false,ballState='ready';
+var B={x:0,y:1.55,z:4.2,vx:0,vy:0,vz:0,alive:false,spun:0};
+var keys={};
+document.addEventListener('keydown',function(e){
+  keys[e.key.toLowerCase()]=true;
+  if(e.key===' '){e.preventDefault();if(ballState==='ready'&&shots>0)charging=true}
+});
+document.addEventListener('keyup',function(e){
+  keys[e.key.toLowerCase()]=false;
+  if(e.key===' '&&charging){charging=false;shoot()}
+});
+function mat(c,r,m){return new THREE.MeshStandardMaterial({color:c,roughness:r===undefined?.85:r,metalness:m||0})}
+function startGame(){
+  document.getElementById('menu').style.display='none';
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x0b1018);
+  scene.fog=new THREE.Fog(0x0b1018,30,90);
+  camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,0.05,200);
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(innerWidth,innerHeight);
+  document.body.appendChild(renderer.domElement);
+  scene.add(new THREE.HemisphereLight(0xaaccff,0x151515,1.2));
+  var sun=new THREE.DirectionalLight(0xfff0dd,1.15);sun.position.set(-8,20,10);scene.add(sun);
+  // 地面
+  var floor=new THREE.Mesh(new THREE.PlaneGeometry(60,60),mat(0x8a5a2f,0.95));
+  floor.rotation.x=-Math.PI/2;scene.add(floor);
+  for(var i=0;i<12;i++){
+    var ln=new THREE.Mesh(new THREE.PlaneGeometry(0.06,60),mat(0xb07a45,0.95));
+    ln.rotation.x=-Math.PI/2;ln.position.set(-9+i*1.6,0.01,0);scene.add(ln);
+  }
+  // 篮架
+  var pole=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.11,4.2,12),mat(0x3a4550,0.6,0.5));
+  pole.position.set(0,2.1,-7.2);scene.add(pole);
+  var arm=new THREE.Mesh(new THREE.BoxGeometry(0.14,0.14,1.1),mat(0x3a4550,0.6,0.5));
+  arm.position.set(0,3.6,-6.7);scene.add(arm);
+  var board=new THREE.Mesh(new THREE.BoxGeometry(1.8,1.15,0.07),mat(0xdfe6ee,0.4,0.1));
+  board.position.set(0,3.35,-6.15);scene.add(board);
+  var frame=new THREE.Mesh(new THREE.BoxGeometry(1.9,1.22,0.05),mat(0xff7a3c,0.7));
+  frame.position.set(0,3.35,-6.19);scene.add(frame);
+  var inner=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.46,0.02),mat(0xd0553a,0.8));
+  inner.position.set(0,3.22,-6.11);scene.add(inner);
+  hoop=new THREE.Mesh(new THREE.TorusGeometry(rimR,0.022,10,28),mat(0xff7a3c,0.5,0.6));
+  hoop.rotation.x=Math.PI/2;
+  hoop.position.set(0,rimY,-5.75);scene.add(hoop);
+  // 网
+  for(var n=0;n<12;n++){
+    var a=n/12*Math.PI*2;
+    var str=new THREE.Mesh(new THREE.CylinderGeometry(0.005,0.005,0.42,4),mat(0xffffff,0.9));
+    str.position.set(Math.cos(a)*rimR*0.86,rimY-0.21,-5.75+Math.sin(a)*rimR*0.86);
+    str.rotation.x=Math.sin(a)*0.18;str.rotation.z=Math.cos(a)*0.18;
+    scene.add(str);
+  }
+  // 球
+  ball=new THREE.Mesh(new THREE.SphereGeometry(0.17,16,14),mat(0xd0742a,0.85));
+  ball.position.set(0,B.y,B.z);scene.add(ball);
+  // 球纹
+  var seam1=new THREE.Mesh(new THREE.TorusGeometry(0.171,0.006,6,20),mat(0x222222,0.9));
+  seam1.rotation.y=Math.PI/2;ball.add(seam1);
+  var seam2=seam1.clone();seam2.rotation.set(Math.PI/2,0,0);ball.add(seam2);
+  window.addEventListener('resize',function(){
+    camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);
+  });
+  clock.start();tick();
+}
+function popup(txt,col){
+  var p=document.getElementById('pop');
+  p.textContent=txt;p.style.color=col||'#ffd479';p.classList.add('on');
+  clearTimeout(p._h);p._h=setTimeout(function(){p.classList.remove('on')},1100);
+}
+function shoot(){
+  var pw=power;
+  power=0;document.getElementById('pwi').style.height='0%';
+  ballState='fly';
+  B.alive=true;
+  B.scored=false;
+  B.touchedRim=false;
+  B.vz=-(5.4+pw*5.2);
+  B.vy=4.2+pw*3.5;
+  B.vx=aimX*1.9;
+  B.spun=0;
+  shots--;
+}
+function resetBall(){
+  B.x=aimX*1.2;B.y=1.55;B.z=4.2;B.vx=B.vy=B.vz=0;B.alive=false;
+  ball.position.set(B.x,B.y,B.z);
+  ballState='ready';
+  if(shots<=0){
+    setTimeout(function(){
+      alert('十次投完 · '+score+' 分');
+      location.reload();
+    },700);
+  }
+}
+function tick(){
+  requestAnimationFrame(tick);
+  var dt=Math.min(0.045,clock.getDelta());
+  if(!scene)return;
+  if(ballState==='ready'){
+    if(keys['a'])aimX-=dt*0.9;
+    if(keys['d'])aimX+=dt*0.9;
+    aimX=Math.max(-1.4,Math.min(1.4,aimX));
+    B.x=aimX;B.y=1.55+Math.sin(performance.now()*0.003)*0.03;
+    if(charging){
+      power=Math.min(1,power+dt*0.85);
+      document.getElementById('pwi').style.height=(power*100)+'%';
+    }
+    ball.position.set(B.x,B.y,B.z);
+    ball.rotation.z=0;
+  }else if(ballState==='fly'){
+    B.vy-=9.6*dt;
+    B.vz+=B.spun*dt*0.6;
+    B.x+=B.vx*dt;B.y+=B.vy*dt;B.z+=B.vz*dt;
+    ball.position.set(B.x,B.y,B.z);
+    ball.rotation.x-=B.vz*dt*3;
+    ball.rotation.z+=B.vx*dt*3;
+    // 篮板
+    if(B.z<-6.05&&B.z>-6.25&&Math.abs(B.x)<0.95&&B.y>2.7&&B.y<3.95){
+      B.z=-6.05;B.vz=Math.abs(B.vz)*0.42;B.vx*=0.7;
+    }
+    // 篮圈（近似：水平圆环）
+    var dy=B.y-rimY;
+    if(Math.abs(dy)<0.16){
+      var dr=Math.hypot(B.x,B.z+5.75);
+      if(Math.abs(dr-rimR)<0.19){
+        // 反弹
+        var nx=(B.x)/ (dr||1),nz=(B.z+5.75)/(dr||1);
+        var vn=B.vx*nx+B.vz*nz;
+        B.vx-=2*vn*nx; B.vz-=2*vn*nz;
+        B.vx*=0.62;B.vz*=0.62;B.vy*=0.55;B.vy-=0.4;
+      }
+      // 进球：从上方穿过圈心
+      if(dy<0.06&&dy>-0.14&&dr<rimR-0.05&&B.vy<0&&!B.scored){
+        B.scored=true;
+        combo++;
+        var pts=(B.touchedRim?10:20)+combo*2;
+        score+=pts;document.getElementById('s').textContent=score;
+        document.getElementById('cb').textContent=combo;
+        popup((B.touchedRim?'进！':'空心！')+' +'+pts,B.touchedRim?'#7ef0e4':'#ffd479');
+        B.vy=-2.4;
+      }
+    }
+    if(Math.abs(dy)<0.2){
+      var dr2=Math.hypot(B.x,B.z+5.75);
+      if(Math.abs(dr2-rimR)<0.2)B.touchedRim=true;
+    }
+    // 地面
+    if(B.y<0.17){
+      B.y=0.17;
+      if(Math.abs(B.vy)>1.2){B.vy=-B.vy*0.55;B.vx*=0.8;B.vz*=0.8}
+      else{
+        if(!B.scored&&combo>0){combo=0;document.getElementById('cb').textContent=0}
+        setTimeout(resetBall,340);ballState='wait';
+      }
+    }
+    if(B.z>8||B.z<-9){setTimeout(resetBall,300);ballState='wait'}
+  }
+  // 相机
+  camera.position.lerp(new THREE.Vector3(B.x*0.4,2.6,B.z+4.4),Math.min(1,dt*3.4));
+  camera.lookAt(B.x*0.5,2.35,-2.4);
+  renderer.render(scene,camera);
+}
+</script></body></html>

@@ -1,0 +1,142 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>矿区塔防 · 小游戏合集</title><style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{min-height:100vh;background:#070a10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+font-family:"Microsoft YaHei",system-ui,sans-serif;color:#dfe9ff;padding:12px;user-select:none}
+canvas{background:#080c13;border:2px solid #1f2c3f;border-radius:8px;box-shadow:0 18px 40px rgba(0,0,0,.7);cursor:pointer}
+.bar{font-size:12.5px;color:#8b9cb8;letter-spacing:1px;display:flex;gap:16px}
+.bar b{color:#ffd479}
+</style></head><body>
+<canvas id="c" width="660" height="400"></canvas>
+<div class="bar"><span>💰 <b id="gold">120</b></span><span>❤️ <b id="life">20</b></span><span>波 <b id="wv">1</b></span><span>分数 <b id="sc">0</b></span></div>
+<div style="font-size:11.5px;color:#5c718c">点空槽建塔（60 金）· 点已有塔升级（80 金）· 塔自动打经过的虫</div>
+<script>
+var c=document.getElementById('c'),x=c.getContext('2d');
+var W=c.width,H=c.height;
+var path=[[-20,90],[120,90],[120,300],[320,300],[320,120],[500,120],[500,260],[W+20,260]];
+var slots=[{x:70,y:200},{x:200,y:200},{x:230,y:60},{x:410,y:200},{x:420,y:340},{x:580,y:190}];
+var towers=[],foes=[],bullets=[],gold=120,life=20,wave=1,score=0,over=false,spawnQ=[],spawnT=0,waveT=0;
+function segLen(a,b){return Math.hypot(b[0]-a[0],b[1]-a[1])}
+function pathPos(d){
+  for(var i=0;i<path.length-1;i++){
+    var l=segLen(path[i],path[i+1]);
+    if(d<=l){
+      var t=d/l;
+      return {x:path[i][0]+(path[i+1][0]-path[i][0])*t,y:path[i][1]+(path[i+1][1]-path[i][1])*t};
+    }
+    d-=l;
+  }
+  return {x:path[path.length-1][0],y:path[path.length-1][1]};
+}
+var totalLen=0;
+for(var i=0;i<path.length-1;i++)totalLen+=segLen(path[i],path[i+1]);
+function startWave(){
+  spawnQ=[];
+  var n=4+wave*2;
+  for(var i2=0;i2<n;i2++)spawnQ.push({t:i2*0.5,hp:18+wave*9,sp:34+wave*4,r:9+Math.min(6,wave)});
+  document.getElementById('wv').textContent=wave;
+}
+c.addEventListener('click',function(e){
+  var r=c.getBoundingClientRect();
+  var mx=(e.clientX-r.left)*(W/r.width),my=(e.clientY-r.top)*(H/r.height);
+  for(var i=0;i<slots.length;i++){
+    var s=slots[i];
+    if(Math.hypot(s.x-mx,s.y-my)<26){
+      var t=null;
+      for(var j=0;j<towers.length;j++)if(towers[j].sx===s.x&&towers[j].sy===s.y)t=towers[j];
+      if(!t){
+        if(gold>=60){gold-=60;towers.push({sx:s.x,sy:s.y,lv:1,cd:0,rng:92,dmg:7})}
+      }else if(t.lv<3&&gold>=80){
+        gold-=80;t.lv++;t.rng+=16;t.dmg+=5;
+      }
+      upd();return;
+    }
+  }
+});
+function upd(){
+  document.getElementById('gold').textContent=gold;
+  document.getElementById('life').textContent=life;
+  document.getElementById('sc').textContent=score;
+}
+function loop(){
+  requestAnimationFrame(loop);
+  if(over)return;
+  waveT+=1/60;
+  if(!spawnQ.length&&!foes.length){
+    if(waveT>1.6){waveT=0;wave++;startWave()}
+  }
+  spawnT+=1/60;
+  while(spawnQ.length&&spawnQ[0].t<=spawnT){
+    var s=spawnQ.shift();
+    foes.push({d:0,hp:s.hp,max:s.hp,sp:s.sp,r:s.r});
+  }
+  foes.forEach(function(f){
+    f.d+=f.sp/60;
+    if(f.d>=totalLen){f.dead=true;life--;upd();
+      if(life<=0){over=true;setTimeout(function(){alert('防线破了 · 第 '+wave+' 波 · '+score+' 分');location.reload()},200)}}
+  });
+  foes=foes.filter(function(f){return !f.dead});
+  towers.forEach(function(t){
+    t.cd-=1/60;
+    if(t.cd>0)return;
+    var best=null,bd=1e9;
+    foes.forEach(function(f){
+      var p=pathPos(f.d),d=Math.hypot(p.x-t.sx,p.y-t.sy);
+      if(d<t.rng&&d<bd){bd=d;best={f:f,p:p}}
+    });
+    if(best){
+      t.cd=1/Math.max(0.8,t.lv*1.5);
+      bullets.push({x:t.sx,y:t.sy,tx:best.p.x,ty:best.p.y,dmg:t.dmg,f:best.f});
+    }
+  });
+  bullets.forEach(function(b){
+    b.x+=(b.tx-b.x)*0.35;b.y+=(b.ty-b.y)*0.35;
+    if(Math.hypot(b.tx-b.x,b.ty-b.y)<8){
+      b.done=true;
+      if(b.f&&!b.f.dead){
+        b.f.hp-=b.dmg;
+        if(b.f.hp<=0){b.f.dead=true;gold+=8+wave*2;score+=10+wave*2;upd()}
+      }
+    }
+  });
+  bullets=bullets.filter(function(b){return !b.done});
+  // draw
+  x.fillStyle='#080c13';x.fillRect(0,0,W,H);
+  // 路
+  x.strokeStyle='#1d2734';x.lineWidth=44;x.lineJoin='round';
+  x.beginPath();x.moveTo(path[0][0],path[0][1]);
+  for(var i3=1;i3<path.length;i3++)x.lineTo(path[i3][0],path[i3][1]);
+  x.stroke();
+  x.strokeStyle='#2b3a4c';x.lineWidth=2;x.setLineDash([9,12]);x.stroke();x.setLineDash([]);
+  // 槽
+  slots.forEach(function(s){
+    var t=null;
+    for(var j2=0;j2<towers.length;j2++)if(towers[j2].sx===s.x&&towers[j2].sy===s.y)t=towers[j2];
+    if(!t){
+      x.strokeStyle='rgba(120,180,255,.28)';x.lineWidth=2;
+      x.beginPath();x.arc(s.x,s.y,21,0,7);x.stroke();
+      x.fillStyle='rgba(120,180,255,.16)';x.font='11px Microsoft YaHei';x.textAlign='center';
+      x.fillText('60',s.x,s.y+4);
+    }else{
+      x.fillStyle='#2f7a52';x.beginPath();x.arc(s.x,s.y,21,0,7);x.fill();
+      x.strokeStyle='#8ef0b8';x.lineWidth=2;
+      x.beginPath();x.arc(s.x,s.y,26+t.lv*2,0,7);x.stroke();
+      x.fillStyle='#e8fff4';x.font='900 13px Microsoft YaHei';x.textAlign='center';
+      x.fillText('Lv'+t.lv,s.x,s.y+5);
+    }
+  });
+  // 虫
+  foes.forEach(function(f){
+    var p=pathPos(f.d);
+    x.fillStyle='#ff7a5b';x.shadowColor='rgba(255,122,91,.6)';x.shadowBlur=10;
+    x.beginPath();x.arc(p.x,p.y,f.r,0,7);x.fill();x.shadowBlur=0;
+    x.fillStyle='rgba(0,0,0,.45)';x.fillRect(p.x-f.r,p.y-f.r-8,f.r*2,3);
+    x.fillStyle='#7ef0e4';x.fillRect(p.x-f.r,p.y-f.r-8,f.r*2*Math.max(0,f.hp/f.max),3);
+  });
+  // 子弹
+  bullets.forEach(function(b){
+    x.fillStyle='#9de8ff';x.beginPath();x.arc(b.x,b.y,3.4,0,7);x.fill();
+  });
+}
+startWave();upd();loop();
+</script></body></html>

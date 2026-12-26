@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
+  <meta name="theme-color" content="#082457">
+  <title>55男｜一人手搖飲生存模擬器</title>
+  <link rel="icon" type="image/svg+xml" href="./lan.svg">
+  <link rel="stylesheet" href="./fonts/fonts.css">
+  <script src="./assets/shim55.js"></script>
+  <script defer src="./assets/mod-three.js"></script>
+  <script defer src="./assets/mod-rapier.js"></script>
+  <script defer src="./assets/mod-prepare.js"></script>
+  <script defer src="./assets/lan-data-bin.js"></script>
+  <script defer src="./assets/lan-data-img.js"></script>
+  <script defer src="./assets/mod-main.js"></script>
+  <script defer src="./assets/mod-index.js"></script>
+  <link rel="stylesheet" href="./assets/index-CTZTpZ2P.css">
+</head>
+<body>
+<main id="app" data-view="loading">
+  <canvas id="world" aria-label="55男雲朵巷店第一人稱工作區"></canvas>
+  <div id="strain"></div>
+  <section id="menu" class="screen">
+    <div class="menu-back"></div>
+    <label id="language" class="trophy"><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.7" fill="none"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/></svg><span aria-hidden="true">繁體中文</span>
+      <select id="languageChoice" aria-label="語言">
+        <option value="zh" lang="zh-TW">繁體中文</option>
+        <option value="en" lang="en">English</option>
+        <option value="ja" lang="ja">日本語</option>
+        <option value="ko" lang="ko">한국어</option>
+      </select>
+    </label>
+    <div id="identity">
+      <div class="shopline"><span data-icon="sun"></span> <span data-en="Cloud Lane" data-ja="雲の小路店" data-ko="구름골목점">雲朵巷店</span> <i></i> <span data-en="3 PM" data-ja="午後3時" data-ko="오후 3시">下午三點</span> <i></i> 36°C</div>
+      <h1><canvas class="logo" width="1160" height="540" aria-label="55男">55男</canvas></h1>
+      <h2 data-en="Bubble Tea Survival" data-ja="タピオカ店ワンオペ生活" data-ko="버블티 가게 혼자 살리기">一人手搖飲生存模擬器</h2>
+      <div class="tagline" data-en="Two on shift. One doing the work." data-ja="シフトは二人。働くのは私だけ。" data-ko="출근은 둘이, 일은 나 혼자.">兩個人上班，一個人做人。</div>
+      <div id="playRow">
+        <button id="begin" class="primary"><span data-icon="play"></span><span data-en="Start shift" data-ja="出勤する" data-ko="출근하기">開始上班</span></button>
+        <button id="instructions" class="glass" title="操作說明" aria-label="操作說明"><span data-icon="manual"></span></button>
+        <button id="setup" class="glass" title="遊戲設定" aria-label="遊戲設定"><span data-icon="gear"></span></button>
+      </div>
+      <label class="skip"><input type="checkbox" id="skipIntro"><span data-en="Skip intro" data-ja="オープニングをスキップ" data-ko="오프닝 건너뛰기">略過開場動畫</span></label>
+    </div>
+    <small class="fiction" data-en="Fictional shop. No affiliation with any real brand." data-ja="架空の店舗です。実在のブランドとは関係ありません。" data-ko="가상의 매장이며 실제 브랜드와 관련이 없습니다.">虛構店家，與任何現實品牌無關。</small>
+    <div class="stamp"><span data-icon="time"></span> <span data-en="12 min per shift" data-ja="1シフト約12分" data-ko="한 근무당 약 12분">每班約 12 分鐘</span></div>
+    <button id="collection" class="trophy"><span data-icon="medal"></span><span id="collected" data-en="Endings" data-ja="エンディング" data-ko="엔딩">結局紀錄</span></button>
+  </section>
+  <section id="opening" class="screen">
+    <div class="dark"></div>
+    <div id="phone">
+      <div class="topline"><b>14:59</b><i></i><span>▮▮▮ ▰</span></div>
+      <div class="chat-top"><span data-icon="left"></span><span data-en="Cloud Lane Staff (3)" data-ja="雲の小路店 スタッフ（3）" data-ko="구름골목점 근무방 (3)">雲朵巷店排班群組（3）</span><span data-icon="more"></span></div>
+      <div class="chat-time" data-en="Today, 2:59 PM" data-ja="今日　午後2:59" data-ko="오늘 오후 2:59">今天　下午 2:59</div>
+      <div class="bubble"><i data-en="M" data-ja="店" data-ko="점">長</i><div><b data-en="Manager" data-ja="店長" data-ko="점장">店長</b><p data-en="We’re short today. Just you and Zhe on shift. Should be pretty quiet." data-ja="今日、人数足りないから、ジェと二人でお願いね。たぶん暇だよ。" data-ko="오늘은 아제랑 둘이서 좀 봐 줘. 별로 안 바쁠 거야.">今天人手比較少，你跟阿哲兩個人顧一下，應該不會太忙。</p><small data-en="Read by 2" data-ja="既読 2" data-ko="2명 읽음">已讀 2</small></div></div>
+      <div class="typing"><span data-en="Zhe is typing" data-ja="ジェが入力中" data-ko="아제 입력 중">阿哲正在輸入</span><b>•••</b></div>
+      <div class="chat-bottom"><b>＋</b><span data-en="Message" data-ja="メッセージ" data-ko="메시지 입력">輸入訊息</span><b>◎</b></div>
+    </div>
+    <button id="skip" class="corner"><kbd data-en="Space" data-ja="Space" data-ko="스페이스">空白鍵</kbd> <span data-en="Skip intro" data-ja="スキップ" data-ko="건너뛰기">略過開場</span> <span data-icon="skip"></span></button>
+  </section>
+  <section id="hud" class="screen">
+    <header id="shiftbar">
+      <div class="daily"><div><span data-icon="coins"></span><span data-en="Sales" data-ja="売上" data-ko="매출">今日營業額</span> <b id="sales" data-en="NT$0" data-ja="NT$0" data-ko="NT$0">0 元</b></div>
+        <div class="daily-line"><span data-icon="cup"></span><span data-en="Served" data-ja="提供" data-ko="완료">完成</span> <b id="served">0</b> <span data-en="" data-ja="杯" data-ko="잔">杯</span> <i></i><span data-icon="crowd"></span><span data-en="Line" data-ja="行列" data-ko="대기">排隊</span> <b id="queue">33</b> <span data-en="" data-ja="人" data-ko="명">人</span></div>
+      </div>
+      <div class="clock"><span data-icon="time"></span><b id="remaining" title="剩餘營業時間">12:00</b><span id="phase" data-en="First shift" data-ja="初出勤" data-ko="첫 출근">新人上班</span></div>
+      <div class="wellbeing">
+        <div><span data-icon="star"></span><span data-en="Rating" data-ja="評価" data-ko="평점">店家評分</span> <b id="stars">5.0</b></div>
+        <div class="mind"><span data-icon="heart"></span><span data-en="Sanity" data-ja="メンタル" data-ko="멘탈">理智值</span> <div class="meter"><i id="sanity"></i></div><b id="mind">100</b></div>
+      </div>
+    </header>
+    <div id="status"></div>
+    <aside id="order" class="ticket" hidden></aside>
+    <div id="pip" aria-hidden="true"><i></i></div>
+    <div id="marker" hidden><div class="dot"></div><b></b></div>
+    <div id="targetHint"></div>
+    <div id="progress" hidden><i></i></div>
+    <div id="hint" hidden></div>
+    <div id="notice" role="status" hidden></div>
+    <div id="handInfo"></div>
+    <div id="keys"></div>
+    <div id="selector" hidden></div>
+    <div id="responses" hidden></div>
+    <div id="review" hidden></div>
+    <div id="fallback" hidden data-en="Drag or use arrow keys to look around" data-ja="ドラッグか矢印キーで視点を移動" data-ko="드래그하거나 방향키로 둘러보세요">拖曳滑鼠或按方向鍵轉頭</div>
+  </section>
+  <section id="ending" class="screen"><div id="sceneCard"></div><div id="endingBlack"></div></section>
+  <div id="subtitle" hidden></div>
+  <section id="report" class="screen"><article></article></section>
+  <section id="overlay" class="screen" hidden>
+    <article class="panel" role="dialog" aria-modal="true" aria-labelledby="heading">
+      <header><span class="tinyBrand" data-en="55 MAN" data-ja="55男" data-ko="55男">55男</span><h2 id="heading" data-en="Paused" data-ja="一時停止" data-ko="일시 정지">暫停上班</h2><button class="icon" id="close" title="返回遊戲" aria-label="返回"><span data-icon="close"></span></button></header>
+      <nav id="tabs"><button data-tab="help" data-en="How to play" data-ja="遊び方" data-ko="게임 방법">操作說明</button><button data-tab="settings" data-en="Settings" data-ja="設定" data-ko="설정">遊戲設定</button><button data-tab="endings" data-en="Endings" data-ja="エンディング" data-ko="엔딩">結局紀錄</button></nav>
+      <div id="help" class="page"></div><div id="settings" class="page"></div><div id="endings" class="page"></div>
+      <footer><button id="leave" class="flat" data-en="Main menu" data-ja="メインメニュー" data-ko="메인 메뉴">回主畫面</button><button id="resume" class="primary" data-en="Resume" data-ja="再開" data-ko="계속하기">繼續上班</button></footer>
+    </article>
+  </section>
+  <div id="fade"></div>
+  <div id="loader">
+    <div class="load-wrap">
+      <canvas class="logo" width="1160" height="540" aria-label="55男"></canvas>
+      <div class="bar"><i id="loaded"></i></div>
+      <div class="loadline"><span id="load-note" data-en="Rolling up the shutters…" data-ja="シャッターを開けています…" data-ko="셔터 올리는 중…">開燈，拉鐵門…</span><b id="load-value">0%</b></div>
+      <div id="problem" role="alert"></div>
+      <p id="noServer">如果一直停在這裡：請確認整個 55man 資料夾（含 assets、actors、shop、street、voices 等）完整、沒有被搬走單一檔案；本頁已改為經典腳本＋內聯資源，直接雙擊 index.html 即可在 Chrome / Edge 開啟。</p>
+    </div>
+  </div>
+  <noscript>請開啟瀏覽器的 JavaScript 功能後重新載入。</noscript>
+</main>
+<div id="restoring" role="status" hidden>
+  <b data-en="Restoring graphics…" data-ja="画面を復旧しています…" data-ko="화면 복구 중…">畫面中斷了，正在恢復。</b>
+  <p data-en="Your shift is paused. One moment." data-ja="時計は止まっています。少々お待ちください。" data-ko="시간을 멈췄어요. 잠시만 기다려 주세요.">計時已暫停，請稍等一下。</p>
+  <button id="restartGraphics" class="primary" hidden data-en="End shift and reload" data-ja="シフトを終了して再読み込み" data-ko="근무 종료 후 새로고침">放棄這一班，重新載入</button>
+</div>
+<script>
+(function(){
+  var shown=false;
+  function warn(msg){
+    if(shown) return; shown=true;
+    try{ var p=document.getElementById("problem"); if(p && !p.textContent) p.textContent=msg; }catch(_){}
+  }
+  window.addEventListener("error",function(e){
+    if(location.protocol!=="file:") return;
+    if(document.getElementById("app").dataset.view==="loading") warn("載入時發生錯誤：" + (e && e.message ? e.message : "未知錯誤") + "（請按 F12 查看 Console）");
+  },true);
+  if(location.protocol==="file:"){
+    setTimeout(function(){
+      if(document.getElementById("app").dataset.view==="loading") warn("超過 15 秒還沒進入主畫面：請確認 assets/voices 等資料夾完整，或用 Edge / Chrome 開啟。");
+    },15000);
+  }
+})();
+</script>
+<script src="./cheat55.js"></script>
+</body>
+</html>

@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>煎饼摊 · Griddle Master</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#07070a}
+body{display:flex;align-items:center;justify-content:center;user-select:none;
+ font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#f6e8cd}
+#wrap{position:relative;width:min(100vw,432px);height:min(100vh,800px);display:flex;flex-direction:column;
+ background:linear-gradient(180deg,#1c1510,#0c0a08);border-radius:18px;overflow:hidden;
+ box-shadow:0 24px 80px rgba(0,0,0,.85)}
+#top{display:flex;justify-content:space-between;padding:13px 18px;font-size:12px;color:#d8b184;
+ background:rgba(255,170,70,.05);border-bottom:1px solid rgba(255,170,70,.1);letter-spacing:.6px}
+#top b{color:#ffd28c;font-size:15px;font-weight:700}
+#orderbox{padding:9px 18px;font-size:12px;line-height:1.75;color:#a6937a;
+ border-bottom:1px dashed rgba(255,180,90,.13);min-height:52px}
+#orderbox .k{color:#ffca85;font-weight:600}
+#orderbox .t{color:#8e7d66;font-size:11px;letter-spacing:1px}
+#stage{position:relative;flex:1;min-height:0}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#panel{padding:12px 16px 14px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;background:rgba(0,0,0,.3)}
+.btn{flex:1 1 28%;min-width:82px;padding:11px 6px;border-radius:11px;border:1px solid rgba(255,180,90,.28);
+ background:rgba(255,170,70,.06);color:#e9cda1;font-size:13px;font-family:inherit;cursor:pointer;transition:.16s}
+.btn:hover{background:rgba(255,170,70,.15)}
+.btn.on{background:linear-gradient(180deg,#ffbc5e,#e8892b);color:#2a1604;border-color:#ffd59a;font-weight:700}
+.btn.primary{background:linear-gradient(180deg,#ffcb74,#ee9a33);color:#2a1604;border-color:#ffdaa4;font-weight:700}
+#hint{padding:0 18px 13px;text-align:center;font-size:12px;color:#9b8869;min-height:19px}
+#toast{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%) scale(.7);opacity:0;
+ font-size:25px;font-weight:800;color:#fff;pointer-events:none;transition:.36s cubic-bezier(.2,1.5,.4,1);
+ text-shadow:0 0 26px rgba(255,170,60,.95);white-space:nowrap}
+#toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="top">
+    <span>💰 收入 <b id="gold">0</b></span>
+    <span>第 <b id="day">1</b> 天</span>
+    <span>⏱ <b id="timer">--</b></span>
+  </div>
+  <div id="orderbox">在早高峰前把摊子支起来……</div>
+  <div id="stage"><canvas id="cv"></canvas><div id="toast"></div></div>
+  <div id="panel"></div>
+  <div id="hint"></div>
+</div>
+<script>
+(function(){
+"use strict";
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+var $gold=document.getElementById('gold'),$day=document.getElementById('day'),
+    $timer=document.getElementById('timer'),$order=document.getElementById('orderbox'),
+    $panel=document.getElementById('panel'),$hint=document.getElementById('hint'),$toast=document.getElementById('toast');
+var W=400,H=400;
+function fit(){
+  var r=cv.getBoundingClientRect();
+  var d=Math.min(2,window.devicePixelRatio||1);
+  W=r.width||380;H=r.height||380;
+  cv.width=Math.max(1,Math.round(W*d));
+  cv.height=Math.max(1,Math.round(H*d));
+  ctx.setTransform(d,0,0,d,0,0);
+}
+
+/* ---------- 面糊网格 ---------- */
+var N=22,CELL=[];
+(function(){
+  for(var j=0;j<N;j++)for(var i=0;i<N;i++){
+    var nx=(i+0.5)/N*2-1, ny=(j+0.5)/N*2-1;
+    CELL.push({i:i,j:j,nx:nx,ny:ny,in:(nx*nx+ny*ny)<=0.92,on:false});
+  }
+})();
+var TOTAL=0;
+for(var q=0;q<CELL.length;q++) if(CELL[q].in) TOTAL++;
+
+/* ---------- 状态 ---------- */
+var G={gold:0,day:1,served:0,combo:0,stage:'idle',order:null,
+  cov:0,eggs:[],heat:0,dir:1,hs:0.55,target:50,zone:34,
+  pourOK:null,heatOK:null,topOK:null,eggOK:null,
+  top:{spicy:false,scallion:false,crisp:false,ham:false},
+  left:0,cooking:false};
+
+function geo(){ var R=Math.min(W*0.45,H*0.44); return {cx:W/2,cy:H*0.5,R:R}; }
+
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);
+ ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+ ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+
+function resetPan(){
+  for(var i=0;i<CELL.length;i++) CELL[i].on=false;
+  G.cov=0;G.eggs=[];G.heat=0;G.dir=1;
+  G.target=38+Math.random()*34;
+  G.zone=Math.max(15,34-G.day*1.6);
+  G.hs=Math.min(1.15,0.5+G.day*0.055);
+  G.pourOK=null;G.heatOK=null;G.topOK=null;G.eggOK=null;
+}
+function clearTop(){ G.top={spicy:false,scallion:false,crisp:false,ham:false}; }
+
+function newOrder(){
+  G.order={eggs:(Math.random()<0.45?2:1),
+    spicy:Math.random()<0.5,scallion:Math.random()<0.6,
+    crisp:Math.random()<0.65,ham:Math.random()<0.3};
+  clearTop();resetPan();
+  G.left=Math.max(26,46-G.day*2);
+  G.cooking=true;G.stage='pour';
+  renderOrder();renderPanel();
+}
+
+/* ---------- 界面渲染 ---------- */
+function updateHud(){
+  $gold.textContent=G.gold;
+  $day.textContent=G.day;
+}
+function renderOrder(){
+  var o=G.order;
+  if(!o){ $order.innerHTML='在早高峰前把摊子支起来……'; return; }
+  var p=[];
+  p.push('<span class="k">'+o.eggs+' 个蛋</span>');
+  p.push(o.spicy?'<span class="k">要辣</span>':'不要辣');
+  p.push(o.scallion?'加葱花':'不加葱花');
+  p.push(o.crisp?'加脆饼':'不加脆饼');
+  p.push(o.ham?'加火腿':'不加火腿');
+  $order.innerHTML='<div class="t">当前订单</div><div>'+p.join(' · ')+'</div>';
+}
+function renderPanel(){
+  var h='';
+  if(G.stage==='idle'){
+    h='<button class="btn primary" data-act="start">开摊接单</button>';
+  }else if(G.stage==='pour'){
+    h='<button class="btn primary" data-act="poured">摊好了 ▸</button>';
+  }else if(G.stage==='crack'){
+    h='<button class="btn primary" data-act="cracked">打好了 ▸</button>';
+  }else if(G.stage==='heat'){
+    h='<button class="btn primary" data-act="flip">翻 面 ！</button>';
+  }else if(G.stage==='topping'){
+    h+='<button class="btn'+(G.top.spicy?' on':'')+'" data-act="t:spicy">辣酱</button>';
+    h+='<button class="btn'+(G.top.scallion?' on':'')+'" data-act="t:scallion">葱花</button>';
+    h+='<button class="btn'+(G.top.crisp?' on':'')+'" data-act="t:crisp">脆饼</button>';
+    h+='<button class="btn'+(G.top.ham?' on':'')+'" data-act="t:ham">火腿</button>';
+    h+='<button class="btn primary" data-act="topdone" style="flex:1 1 100%">加料完成 ▸</button>';
+  }else if(G.stage==='serve'){
+    h='<button class="btn primary" data-act="serve">出 餐 🍽</button>';
+  }else if(G.stage==='result'){
+    h='<button class="btn primary" data-act="next">下一位顾客 ▸</button>';
+  }
+  $panel.innerHTML=h;
+  renderHint();
+}
+function renderHint(){
+  var t='';
+  if(G.stage==='idle') t='按「开摊接单」，早高峰来了';
+  else if(G.stage==='pour') t='按住并拖动，把面糊摊满整张饼（75% 以上算合格）';
+  else if(G.stage==='crack') t='点锅面打蛋，这一单要 '+G.order.eggs+' 个';
+  else if(G.stage==='heat') t='盯住火候条，进绿区时按「翻面」';
+  else if(G.stage==='topping') t='按订单加料，多一样少一样都扣分';
+  else if(G.stage==='serve') t='最后检查一遍，出餐';
+  $hint.textContent=t;
+}
+var toastT=null;
+function toast(t){
+  $toast.textContent=t;$toast.classList.add('show');
+  clearTimeout(toastT);
+  toastT=setTimeout(function(){$toast.classList.remove('show');},1300);
+}
+
+/* ---------- 绘制 ---------- */
+function drawBatter(cx,cy,R){
+  var cs=2*R/N;
+  for(var i=0;i<CELL.length;i++){
+    var c=CELL[i]; if(!c.on) continue;
+    var x=cx+c.nx*R*0.97, y=cy+c.ny*R*0.97;
+    ctx.fillStyle=((c.i*3+c.j)%4===0)?'#e0b273':'#eec88e';
+    ctx.fillRect(x-cs*0.55,y-cs*0.55,cs*1.1,cs*1.1);
+  }
+}
+function drawEggs(cx,cy,R){
+  for(var i=0;i<G.eggs.length;i++){
+    var e=G.eggs[i];
+    var x=cx+e.nx*R*0.97, y=cy+e.ny*R*0.97;
+    ctx.fillStyle='rgba(255,252,240,.92)';
+    ctx.beginPath();
+    ctx.ellipse(x,y,R*0.135,R*0.115,(e.nx+e.ny),0,Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle='#ffc23d';
+    ctx.beginPath();ctx.arc(x,y,R*0.058,0,Math.PI*2);ctx.fill();
+  }
+}
+function drawHeatBar(cx,cy,R){
+  var w=R*1.72, x=cx-w/2, y=Math.min(cy+R+34,H-32), h=13;
+  ctx.fillStyle='rgba(255,255,255,.07)';
+  rr(x,y,w,h,h/2);ctx.fill();
+  var zx=x+((G.target-G.zone/2)/100)*w, zw=(G.zone/100)*w;
+  var zg=ctx.createLinearGradient(zx,0,zx+zw,0);
+  zg.addColorStop(0,'rgba(110,230,140,.35)');
+  zg.addColorStop(.5,'rgba(140,245,165,.8)');
+  zg.addColorStop(1,'rgba(110,230,140,.35)');
+  ctx.fillStyle=zg;rr(zx,y,zw,h,h/2);ctx.fill();
+  var px=x+(G.heat/100)*w;
+  ctx.fillStyle='#ffd28c';
+  ctx.fillRect(px-2,y-6,4,h+12);
+  ctx.fillStyle='#9b8869';
+  ctx.font='11px system-ui,sans-serif';ctx.textAlign='center';
+  ctx.fillText('火 候',cx,y-14);
+}
+function draw(){
+  var g=geo(),cx=g.cx,cy=g.cy,R=g.R;
+  var bg=ctx.createRadialGradient(cx,cy*0.7,R*0.15,cx,cy,R*2.4);
+  bg.addColorStop(0,'#261b12');bg.addColorStop(1,'#080706');
+  ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+
+  /* 锅 */
+  ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);
+  var pg=ctx.createRadialGradient(cx-R*0.3,cy-R*0.35,R*0.1,cx,cy,R);
+  pg.addColorStop(0,'#3d3733');pg.addColorStop(1,'#15130f');
+  ctx.fillStyle=pg;ctx.fill();
+  ctx.save();ctx.clip();
+  drawBatter(cx,cy,R);
+  drawEggs(cx,cy,R);
+  ctx.restore();
+  ctx.lineWidth=R*0.065;ctx.strokeStyle='#2b2622';
+  ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.stroke();
+  ctx.lineWidth=2;ctx.strokeStyle='rgba(255,190,120,.13)';
+  ctx.beginPath();ctx.arc(cx,cy,R*0.995,0,Math.PI*2);ctx.stroke();
+
+  if(G.stage==='pour'){
+    ctx.fillStyle='#ffd28c';ctx.textAlign='center';
+    ctx.font='700 22px system-ui,sans-serif';
+    ctx.fillText(Math.round(G.cov*100)+'%',cx,cy-R-16);
+    ctx.font='11px system-ui,sans-serif';ctx.fillStyle='rgba(255,210,140,.55)';
+    ctx.fillText('面糊覆盖',cx,cy-R-32);
+  }
+  if(G.stage==='heat') drawHeatBar(cx,cy,R);
+  if(G.stage==='result'){
+    var r=G.lastRes||{n:0,msg:''};
+    ctx.fillStyle='rgba(0,0,0,.55)';
+    ctx.fillRect(0,0,W,H);
+    ctx.textAlign='center';
+    ctx.fillStyle='#ffd28c';
+    ctx.font='800 30px system-ui,sans-serif';
+    ctx.fillText(G.lastN!=null?G.lastN+'/4':'',cx,cy-14);
+    ctx.fillStyle='#e6d2b0';
+    ctx.font='14px system-ui,sans-serif';
+    ctx.fillText(r.msg||'',cx,cy+22);
+  }
+}
+
+/* ---------- 交互 ---------- */
+var drawing=false;
+function localPt(e){
+  var r=cv.getBoundingClientRect();
+  return {x:e.clientX-r.left,y:e.clientY-r.top};
+}
+function recount(){
+  var n=0;
+  for(var i=0;i<CELL.length;i++){var c=CELL[i];if(c.in&&c.on)n++;}
+  G.cov=n/TOTAL;
+}
+function pourAt(x,y){
+  var g=geo();
+  var nx=(x-g.cx)/g.R, ny=(y-g.cy)/g.R;
+  if(nx*nx+ny*ny>1.2) return;
+  var lim=2.2*2/N, l2=lim*lim;
+  for(var i=0;i<CELL.length;i++){
+    var c=CELL[i];
+    if(!c.in||c.on) continue;
+    var dx=c.nx-nx, dy=c.ny-ny;
+    if(dx*dx+dy*dy<=l2) c.on=true;
+  }
+  recount();
+}
+function addEgg(x,y){
+  if(G.eggs.length>=G.order.eggs) return;
+  var g=geo();
+  var nx=(x-g.cx)/g.R, ny=(y-g.cy)/g.R;
+  if(nx*nx+ny*ny>1) return;
+  G.eggs.push({nx:nx,ny:ny});
+  if(G.eggs.length>=G.order.eggs){
+    setTimeout(function(){
+      if(G.stage==='crack'){G.eggOK=true;G.stage='heat';renderPanel();}
+    },320);
+  }
+}
+cv.addEventListener('pointerdown',function(e){
+  e.preventDefault();
+  var p=localPt(e);
+  if(G.stage==='pour'){drawing=true;pourAt(p.x,p.y);}
+  else if(G.stage==='crack'){addEgg(p.x,p.y);}
+  else if(G.stage==='heat'){act('flip');}
+});
+cv.addEventListener('pointermove',function(e){
+  if(!drawing||G.stage!=='pour') return;
+  var p=localPt(e);pourAt(p.x,p.y);
+});
+window.addEventListener('pointerup',function(){drawing=false;});
+window.addEventListener('pointercancel',function(){drawing=false;});
+
+$panel.addEventListener('click',function(e){
+  var b=e.target.closest?e.target.closest('[data-act]'):null;
+  if(!b) return;
+  act(b.getAttribute('data-act'));
+});
+
+/* ---------- 流程 ---------- */
+function act(a){
+  if(a==='start'){ G.served=0; G.day=1; G.gold=0; updateHud(); newOrder(); return; }
+  if(a==='poured'){
+    G.pourOK=(G.cov>=0.72);
+    G.stage='crack';renderPanel();return;
+  }
+  if(a==='cracked'){
+    G.eggOK=(G.eggs.length===G.order.eggs);
+    G.stage='heat';renderPanel();return;
+  }
+  if(a==='flip'){
+    G.heatOK=Math.abs(G.heat-G.target)<=G.zone/2;
+    G.stage='topping';renderPanel();return;
+  }
+  if(a.indexOf('t:')===0){
+    var k=a.slice(2);G.top[k]=!G.top[k];renderPanel();return;
+  }
+  if(a==='topdone'){ G.stage='serve';renderPanel(); return; }
+  if(a==='serve'){ evaluate(); return; }
+  if(a==='next'){ afterResult(); return; }
+}
+
+function evaluate(){
+  var o=G.order;
+  var tOK=(G.top.spicy===o.spicy)&&(G.top.scallion===o.scallion)&&(G.top.crisp===o.crisp)&&(G.top.ham===o.ham);
+  var ok=[G.pourOK===true,G.eggOK===true,G.heatOK===true,tOK];
+  var n=0;for(var i=0;i<4;i++) if(ok[i]) n++;
+  var earn=0,msg='';
+  if(n===4){ earn=30+G.combo*5; G.combo++; msg='完美出餐 +'+earn; }
+  else if(n===3){ earn=18; G.combo=0; msg='还差一点 +18'; }
+  else if(n===2){ earn=9; G.combo=0; msg='勉强过关 +9'; }
+  else { earn=0; G.combo=0; msg='顾客摇头走了…'; }
+  G.gold+=earn;G.served++;
+  G.cooking=false;G.stage='result';G.lastN=n;
+  G.lastRes={n:n,msg:msg};
+  toast(msg);
+  updateHud();renderPanel();
+}
+function onTimeout(){
+  G.combo=0;G.served++;G.cooking=false;G.stage='result';G.lastN=0;
+  G.lastRes={n:0,msg:'太慢了，顾客走了'};
+  toast('太慢了！');
+  updateHud();renderPanel();
+}
+function afterResult(){
+  if(G.served>0&&G.served%5===0) G.day++;
+  updateHud();
+  newOrder();
+}
+
+/* ---------- 主循环 ---------- */
+var last=0;
+function loop(now){
+  if(!last) last=now;
+  var dt=Math.min(0.05,(now-last)/1000);last=now;
+  if(G.stage==='heat'){
+    G.heat+=G.dir*G.hs*100*dt;
+    if(G.heat>100){G.heat=100;G.dir=-1;}
+    if(G.heat<0){G.heat=0;G.dir=1;}
+  }
+  if(G.cooking){
+    G.left-=dt;
+    $timer.textContent=Math.ceil(Math.max(0,G.left))+'s';
+    $timer.style.color=G.left<8?'#ff7a5e':'#ffd28c';
+    if(G.left<=0){onTimeout();}
+  }else{
+    $timer.textContent='--';$timer.style.color='#ffd28c';
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 启动 ---------- */
+fit();
+window.addEventListener('resize',fit);
+updateHud();renderPanel();renderOrder();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,114 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>打飞机 · 小游戏合集</title><style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{min-height:100vh;background:#05070d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+font-family:"Microsoft YaHei",system-ui,sans-serif;color:#dfe9ff;padding:12px;user-select:none}
+canvas{background:#060a12;border:2px solid #22304a;border-radius:8px;box-shadow:0 18px 40px rgba(0,0,0,.7);touch-action:none}
+.bar{font-size:12.5px;color:#8b9cb8;letter-spacing:1px}
+.bar b{color:#ffd479}
+</style></head><body>
+<canvas id="c" width="360" height="560"></canvas>
+<div class="bar">分数 <b id="sc">0</b> · 命 <b id="hp">3</b> · 火力 <b id="lv">1</b> · WASD/方向键移动 · 自动开火</div>
+<script>
+var c=document.getElementById('c'),x=c.getContext('2d');
+var W=c.width,H=c.height;
+var px,py,hp,score,level,shots,ebs,pt,spawnT,dead,over;
+function reset(){
+  px=W/2;py=H-70;hp=3;score=0;level=1;shots=[];ebs=[];pt=0;spawnT=0;dead=false;over=false;
+  upd();
+}
+function upd(){document.getElementById('sc').textContent=score;document.getElementById('hp').textContent=hp;
+  document.getElementById('lv').textContent=level}
+var keys={};
+document.addEventListener('keydown',function(e){keys[e.key.toLowerCase()]=true;if(['arrowup','arrowdown','arrowleft','arrowright',' '].indexOf(e.key.toLowerCase())>=0)e.preventDefault()});
+document.addEventListener('keyup',function(e){keys[e.key.toLowerCase()]=false});
+var touch=null;
+c.addEventListener('touchstart',function(e){touch=e.touches[0];e.preventDefault()},{passive:false});
+c.addEventListener('touchmove',function(e){touch=e.touches[0];e.preventDefault()},{passive:false});
+c.addEventListener('touchend',function(){touch=null});
+c.addEventListener('mousemove',function(e){
+  var r=c.getBoundingClientRect();px=(e.clientX-r.left)*(W/r.width);py=(e.clientY-r.top)*(H/r.height);
+});
+function spawnEnemy(){
+  var big=Math.random()<0.18;
+  ebs.push({x:40+Math.random()*(W-80),y:-30,r:big?18:11,hp:big?4+Math.floor(score/400):1,
+    vy:big?0.9+Math.random()*0.5:1.5+Math.random()*1.2,big:big,ph:Math.random()*6});
+}
+function loop(){
+  requestAnimationFrame(loop);
+  if(over)return;
+  var vx=0,vy=0;
+  if(keys['a']||keys['arrowleft'])vx-=1;
+  if(keys['d']||keys['arrowright'])vx+=1;
+  if(keys['w']||keys['arrowup'])vy-=1;
+  if(keys['s']||keys['arrowdown'])vy+=1;
+  px+=vx*4.2;py+=vy*4.2;
+  px=Math.max(16,Math.min(W-16,px));py=Math.max(20,Math.min(H-20,py));
+  pt++;
+  if(pt%8===0){
+    if(level===1)shots.push({x:px,y:py-16,vx:0,vy:-9});
+    else if(level===2){shots.push({x:px-7,y:py-14,vx:0,vy:-9});shots.push({x:px+7,y:py-14,vx:0,vy:-9})}
+    else{shots.push({x:px,y:py-16,vx:0,vy:-10});
+      shots.push({x:px-9,y:py-10,vx:-1.6,vy:-9});shots.push({x:px+9,y:py-10,vx:1.6,vy:-9})}
+  }
+  spawnT++;
+  if(spawnT>Math.max(22,60-level*4)){spawnT=0;spawnEnemy()}
+  shots.forEach(function(s){s.x+=s.vx;s.y+=s.vy});
+  shots=shots.filter(function(s){return s.y>-20&&s.x>-20&&s.x<W+20});
+  ebs.forEach(function(e){e.y+=e.vy;e.ph+=0.06;e.x+=Math.sin(e.ph)*0.8});
+  ebs=ebs.filter(function(e){return e.y<H+40});
+  // hit
+  for(var i=ebs.length-1;i>=0;i--){
+    var e=ebs[i];
+    for(var j=shots.length-1;j>=0;j--){
+      var s=shots[j];
+      if(Math.hypot(s.x-e.x,s.y-e.y)<e.r+4){
+        shots.splice(j,1);e.hp--;
+        if(e.hp<=0){ebs.splice(i,1);score+=e.big?25:5;
+          if(score>level*120&&level<3)level++;
+          upd();}
+        break;
+      }
+    }
+  }
+  // collide player
+  for(var k=ebs.length-1;k>=0;k--){
+    var e2=ebs[k];
+    if(Math.hypot(e2.x-px,e2.y-py)<e2.r+13){
+      ebs.splice(k,1);hp--;level=1;upd();
+      if(hp<=0){over=true;setTimeout(function(){alert('被击落 · '+score+' 分');reset()},220);return}
+    }
+  }
+  // draw
+  x.fillStyle='#060a12';x.fillRect(0,0,W,H);
+  x.strokeStyle='rgba(90,150,255,.07)';
+  for(var g=0;g<W;g+=40){x.beginPath();x.moveTo(g,0);x.lineTo(g,H);x.stroke()}
+  for(var g2=0;g2<H;g2+=40){x.beginPath();x.moveTo(0,g2);x.lineTo(W,g2);x.stroke()}
+  // stars
+  for(var st=0;st<40;st++){
+    var sy=(st*97+pt*2.4)%H;
+    x.fillStyle='rgba(180,210,255,'+(0.15+0.5*Math.random()*0.4)+')';
+    x.fillRect((st*53)%W,sy,1.6,3);
+  }
+  shots.forEach(function(s){
+    x.fillStyle='#7ef0ff';x.fillRect(s.x-1.6,s.y-9,3.2,11);
+    x.fillStyle='rgba(126,240,255,.35)';x.fillRect(s.x-2.6,s.y-14,5.2,8);
+  });
+  ebs.forEach(function(e){
+    if(e.big){
+      x.fillStyle='#c75bff';x.beginPath();x.arc(e.x,e.y,e.r,0,7);x.fill();
+      x.fillStyle='#3a1050';x.beginPath();x.arc(e.x,e.y,e.r*0.55,0,7);x.fill();
+    }else{
+      x.fillStyle='#ff7a5b';x.beginPath();
+      x.moveTo(e.x,e.y+e.r);x.lineTo(e.x-e.r,e.y-e.r);x.lineTo(e.x+e.r,e.y-e.r);x.closePath();x.fill();
+    }
+  });
+  // player
+  x.save();x.translate(px,py);
+  x.fillStyle='#8fd7ff';
+  x.beginPath();x.moveTo(0,-18);x.lineTo(11,10);x.lineTo(0,4);x.lineTo(-11,10);x.closePath();x.fill();
+  x.fillStyle='rgba(140,215,255,.5)';x.fillRect(-3,6,6,10+Math.random()*8);
+  x.restore();
+}
+reset();loop();
+</script></body></html>

@@ -1,0 +1,92 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>打地鼠 · 小游戏合集</title><style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{min-height:100vh;background:#0a0f10;color:#e8f8ee;font-family:"Microsoft YaHei",system-ui,sans-serif;
+display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;user-select:none;
+background-image:radial-gradient(55% 45% at 50% 0%,rgba(90,230,150,.14),transparent 70%)}
+h1{font-size:19px;letter-spacing:4px;color:#8ef0b8}
+.bar{display:flex;gap:22px;font-size:13px;color:#8aa79a}
+.bar b{color:#ffd479}
+#g{display:grid;grid-template-columns:repeat(3,104px);gap:14px}
+.h{height:104px;border-radius:50%;background:radial-gradient(circle at 50% 74%,#101915,#1a2a22 60%,#0a1010);
+border:2px solid #22352b;display:flex;align-items:flex-end;justify-content:center;overflow:hidden;cursor:pointer;position:relative}
+.h:after{content:'';position:absolute;inset:8px;border-radius:50%;border:1px dashed rgba(120,255,180,.09)}
+.m{width:66px;height:66px;border-radius:50% 50% 44% 44%;background:radial-gradient(circle at 40% 32%,#c6905c,#7c5330);
+transform:translateY(74px);transition:transform .13s;position:relative}
+.m.on{transform:translateY(6px)}
+.m:before,.m:after{content:'';position:absolute;top:22px;width:7px;height:7px;border-radius:50%;background:#241505}
+.m:before{left:16px}.m:after{right:16px}
+.m.gold{background:radial-gradient(circle at 40% 32%,#ffd76a,#b8860b)}
+.m.bomb{background:radial-gradient(circle at 40% 32%,#5b5b5b,#1d1d1d)}
+button{font-family:inherit;font-size:12.5px;padding:7px 18px;border-radius:8px;border:1px solid #2c4a3a;
+background:#132019;color:#8ef0b8;cursor:pointer}
+button:hover{background:#1c2f24;color:#fff}
+</style></head><body>
+<h1>打 地 鼠</h1>
+<div class="bar"><span>得分 <b id="sc">0</b></span><span>时间 <b id="tm">30</b></span><span>连击 <b id="cb">0</b></span>
+<button onclick="start()">重开</button></div>
+<div id="g"></div>
+<div style="font-size:11.5px;color:#5c7a6a">金鼠 +3 · 炸弹 -5 并断连击 · 点空也断</div>
+<script>
+var g=document.getElementById('g'),holes=[],score=0,time=30,combo=0,alive=false,holesEl=[];
+var upT=[],spawnT=null,clockT=null;
+for(var i=0;i<9;i++){
+  var d=document.createElement('div');d.className='h';
+  var m=document.createElement('div');m.className='m';
+  d.appendChild(m);
+  (function(idx,hole,mole){
+    d.addEventListener('click',function(){
+      if(!alive)return;
+      if(!mole.classList.contains('on')){combo=0;upd();return}
+      var gold=mole.classList.contains('gold'),bomb=mole.classList.contains('bomb');
+      mole.classList.remove('on','gold','bomb');
+      if(bomb){score=Math.max(0,score-5);combo=0}
+      else{
+        combo++;
+        score+= gold?3+Math.floor(combo/4):1+Math.floor(combo/4);
+      }
+      upd();
+    });
+  })(i,d,m);
+  holes.push(d);holesEl.push(m);g.appendChild(d);
+}
+function upd(){
+  document.getElementById('sc').textContent=score;
+  document.getElementById('cb').textContent=combo;
+}
+function spawn(){
+  if(!alive)return;
+  var free=[];
+  holesEl.forEach(function(m,i){if(!m.classList.contains('on'))free.push(i)});
+  if(!free.length)return;
+  var k=free[(Math.random()*free.length)|0];
+  var m=holesEl[k];
+  var r=Math.random();
+  if(r<0.12)m.classList.add('bomb');
+  else if(r<0.30)m.classList.add('gold');
+  m.classList.add('on');
+  var life=Math.max(360,900-score*4);
+  setTimeout(function(){
+    m.classList.remove('on','gold','bomb');
+    if(alive){combo=0;upd()}
+  },life);
+}
+function start(){
+  alive=false;clearInterval(spawnT);clearInterval(clockT);
+  score=0;time=30;combo=0;upd();
+  document.getElementById('tm').textContent=time;
+  holesEl.forEach(function(m){m.classList.remove('on','gold','bomb')});
+  alive=true;
+  spawnT=setInterval(spawn,Math.max(300,700-score*3));
+  clockT=setInterval(function(){
+    time--;document.getElementById('tm').textContent=time;
+    if(time<=0){
+      alive=false;clearInterval(spawnT);clearInterval(clockT);
+      holesEl.forEach(function(m){m.classList.remove('on','gold','bomb')});
+      setTimeout(function(){alert('时间到 · '+score+' 分');},120);
+    }
+  },1000);
+  spawn();
+}
+start();
+</script></body></html>
